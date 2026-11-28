@@ -15,14 +15,15 @@ pub fn army(name: &str) -> Option<Army> {
     match name {
         "Classic" => Some(classic_army()),
         "Angelic" => Some(angelic_army()),
-        "Robotic" | "Geologic" | "Demonic" | "Undead" => Some(placeholder_army(name)),
+        "Robotic" => Some(robotic_army()),
+        "Geologic" | "Demonic" | "Undead" => Some(placeholder_army(name)),
         _ => None,
     }
 }
 
 /// Armies whose special rules are not built yet (they play as [`placeholder_army`]).
 pub fn is_placeholder(name: &str) -> bool {
-    matches!(name, "Robotic" | "Geologic" | "Demonic" | "Undead")
+    matches!(name, "Geologic" | "Demonic" | "Undead")
 }
 
 /// Stand-in for an army whose rules are not built yet, so its art can be previewed
@@ -39,6 +40,7 @@ pub fn placeholder_army(name: &str) -> Army {
             pawn(&['Q', 'R', 'B', 'N']),
         ],
         win_conditions: vec![WinCondition::Checkmate],
+        setup_swaps: Vec::new(),
     }
 }
 
@@ -66,7 +68,7 @@ fn pawn(promotions: &[char]) -> PieceDef {
     PieceDef::new("Pawn", 'P', 100)
         .leaper(vec![(0, 1)], MoveOnly)
         .rule(MoveRule {
-            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: false },
+            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: false, wrap: false, wrap_ranks: false },
             mode: MoveOnly,
             condition: Condition::OnRank(1),
             creates_ep: true,
@@ -93,6 +95,7 @@ pub fn classic_army() -> Army {
             pawn(&['Q', 'R', 'B', 'N']).captures_en_passant(),
         ],
         win_conditions: vec![WinCondition::Checkmate],
+        setup_swaps: Vec::new(),
     }
 }
 
@@ -116,6 +119,28 @@ pub fn angelic_army() -> Army {
             pawn(&['Q', 'R', 'B', 'N']),
         ],
         win_conditions: vec![WinCondition::Checkmate],
+        setup_swaps: Vec::new(),
+    }
+}
+
+/// Robotic: an all-straight-line army whose sliders wrap around the board edges like
+/// conveyor belts. Rooks wrap sideways (file A <-> H), bishops move straight (not
+/// diagonally) and wrap top/bottom (rank 1 <-> 8), the queen moves straight and wraps
+/// both ways. Crossing an edge needs an empty landing square. Knights are the only
+/// diagonal piece: up to 2 squares. No castling, no en passant.
+pub fn robotic_army() -> Army {
+    Army {
+        name: "Robotic".into(),
+        pieces: vec![
+            king(),
+            PieceDef::new("Queen", 'Q', 650).wrapping_rider(orthogonal(), true, true, Both),
+            PieceDef::new("Rook", 'R', 525).wrapping_rider(orthogonal(), true, false, Both),
+            PieceDef::new("Bishop", 'B', 525).wrapping_rider(orthogonal(), false, true, Both),
+            PieceDef::new("Knight", 'N', 220).limited_rider(diagonal(), 2, Both),
+            pawn(&['Q', 'R', 'B', 'N']),
+        ],
+        win_conditions: vec![WinCondition::Checkmate],
+        setup_swaps: Vec::new(),
     }
 }
 
@@ -158,6 +183,18 @@ pub fn matchup(white: Army, black: Army, setup: Setup) -> Result<Arc<Ruleset>, S
     }
     let mut fields: Vec<String> = setup.fen().split(' ').map(String::from).collect();
     fields[2] = if rights.is_empty() { "-".into() } else { rights };
+    // Each army's own layout changes (White = uppercase letters, Black = lowercase).
+    fields[0] = fields[0]
+        .chars()
+        .map(|c| {
+            let army = if c.is_ascii_uppercase() { &white } else { &black };
+            match army.setup_swaps.iter().find(|(from, _)| *from == c.to_ascii_uppercase()) {
+                Some((_, to)) if c.is_ascii_uppercase() => *to,
+                Some((_, to)) => to.to_ascii_lowercase(),
+                None => c,
+            }
+        })
+        .collect();
     Ruleset::new(RulesetSpec {
         name,
         width: 8,

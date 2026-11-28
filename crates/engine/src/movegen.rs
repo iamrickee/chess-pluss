@@ -34,6 +34,7 @@ impl Position {
                 continue;
             }
             let info = r.piece(p.kind);
+            let first = out.len();
             for rule in &info.def.moves {
                 if !self.condition_ok(rule.condition, from, us) {
                     continue;
@@ -46,7 +47,7 @@ impl Position {
                             }
                         }
                     }
-                    Movement::Ride { dirs, min, max, hop } => {
+                    Movement::Ride { dirs, min, max, hop, wrap, wrap_ranks } => {
                         for &(dx, dy) in dirs {
                             let mut cur = from;
                             let mut n = 0u8;
@@ -56,7 +57,20 @@ impl Position {
                                 if max.is_some_and(|m| n > m) {
                                     break;
                                 }
-                                let Some(to) = r.step(cur, dx, dy * fwd) else { break };
+                                let Some(to) = r.step_wrapping(cur, dx, dy * fwd, *wrap, *wrap_ranks) else { break };
+                                // A wrapping slide that comes back round to its own square stops.
+                                if to == from {
+                                    break;
+                                }
+                                // Crossing a board edge needs an empty landing square on the other
+                                // side (no capturing straight across the edge); after that the
+                                // slide continues normally.
+                                if (*wrap || *wrap_ranks)
+                                    && r.step(cur, dx, dy * fwd).is_none()
+                                    && self.board[to as usize].is_some()
+                                {
+                                    break;
+                                }
                                 let occupied = self.board[to as usize].is_some();
                                 if n >= *min {
                                     let passed = (rule.creates_ep && n >= 2 && !hopped).then_some(cur);
@@ -76,7 +90,7 @@ impl Position {
                                 if max.is_some_and(|m| n > m) {
                                     break;
                                 }
-                                let Some(land) = r.step(to, dx, dy * fwd) else { break };
+                                let Some(land) = r.step_wrapping(to, dx, dy * fwd, *wrap, *wrap_ranks) else { break };
                                 if self.board[land as usize].is_some() {
                                     break;
                                 }
@@ -86,6 +100,19 @@ impl Position {
                                 cur = land;
                             }
                         }
+                    }
+                }
+            }
+            // Wrapping slides can reach the same square both ways round; keep one copy.
+            if info.def.moves.iter().any(|m| matches!(m.movement, Movement::Ride { wrap: true, .. } | Movement::Ride { wrap_ranks: true, .. })) {
+                let mut seen = Vec::new();
+                let mut i = first;
+                while i < out.len() {
+                    if seen.contains(&out[i]) {
+                        out.remove(i);
+                    } else {
+                        seen.push(out[i]);
+                        i += 1;
                     }
                 }
             }

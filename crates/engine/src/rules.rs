@@ -30,6 +30,15 @@ pub enum Movement {
         /// Everything counts towards `max`.
         #[cfg_attr(feature = "serde", serde(default))]
         hop: bool,
+        /// Moves wrap around the side edges (file A <-> last file), like a conveyor belt.
+        /// Crossing an edge requires an empty landing square on the far side; the slide
+        /// then continues normally (and may capture further on).
+        #[cfg_attr(feature = "serde", serde(default))]
+        wrap: bool,
+        /// Moves wrap around the top/bottom edges (rank 1 <-> last rank), with the same
+        /// landing rule (which stops back-rank pieces capturing straight across).
+        #[cfg_attr(feature = "serde", serde(default))]
+        wrap_ranks: bool,
     },
 }
 
@@ -135,7 +144,7 @@ impl PieceDef {
 
     pub fn rider(self, dirs: Vec<(i8, i8)>, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: None, hop: false },
+            movement: Movement::Ride { dirs, min: 1, max: None, hop: false, wrap: false, wrap_ranks: false },
             mode,
             condition: Condition::Always,
             creates_ep: false,
@@ -144,7 +153,7 @@ impl PieceDef {
 
     pub fn limited_rider(self, dirs: Vec<(i8, i8)>, max: u8, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: false },
+            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: false, wrap: false, wrap_ranks: false },
             mode,
             condition: Condition::Always,
             creates_ep: false,
@@ -154,7 +163,18 @@ impl PieceDef {
     /// Range-limited slider that can hop over a single blocking piece (see [`Movement::Ride`]).
     pub fn hopping_rider(self, dirs: Vec<(i8, i8)>, max: u8, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: true },
+            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: true, wrap: false, wrap_ranks: false },
+            mode,
+            condition: Condition::Always,
+            creates_ep: false,
+        })
+    }
+
+    /// Unlimited slider that wraps around the side edges (`files`) and/or the top and
+    /// bottom edges (`ranks`). See [`Movement::Ride`] for the landing rule.
+    pub fn wrapping_rider(self, dirs: Vec<(i8, i8)>, files: bool, ranks: bool, mode: MoveMode) -> Self {
+        self.rule(MoveRule {
+            movement: Movement::Ride { dirs, min: 1, max: None, hop: false, wrap: files, wrap_ranks: ranks },
             mode,
             condition: Condition::Always,
             creates_ep: false,
@@ -228,6 +248,10 @@ pub struct Army {
     pub name: String,
     pub pieces: Vec<PieceDef>,
     pub win_conditions: Vec<WinCondition>,
+    /// Changes to the standard starting layout for this side, as `(from, to)` piece
+    /// symbols (e.g. `('B', 'R')` puts rooks where bishops would stand).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub setup_swaps: Vec<(char, char)>,
 }
 
 #[derive(Clone, Debug)]
@@ -429,6 +453,28 @@ impl Ruleset {
             Color::White => r,
             Color::Black => self.spec.height - 1 - r,
         }
+    }
+
+    /// Like [`Self::step`], optionally wrapping around the side edges (`files`) and/or the
+    /// top/bottom edges (`ranks`).
+    #[inline]
+    pub fn step_wrapping(&self, sq: Sq, dx: i8, dy: i8, files: bool, ranks: bool) -> Option<Sq> {
+        if !files && !ranks {
+            return self.step(sq, dx, dy);
+        }
+        let (w, h) = (self.spec.width as i32, self.spec.height as i32);
+        let mut f = self.file(sq) as i32 + dx as i32;
+        let mut r = self.rank(sq) as i32 + dy as i32;
+        if files {
+            f = f.rem_euclid(w);
+        }
+        if ranks {
+            r = r.rem_euclid(h);
+        }
+        if f < 0 || r < 0 || f >= w || r >= h {
+            return None;
+        }
+        Some(self.square(f as u8, r as u8))
     }
 
     #[inline]

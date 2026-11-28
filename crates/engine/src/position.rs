@@ -490,7 +490,7 @@ impl Position {
                             }
                         }
                     }
-                    Movement::Ride { dirs, min, max, hop } => {
+                    Movement::Ride { dirs, min, max, hop, wrap, wrap_ranks } => {
                         // Walk backwards from the target towards a potential attacker.
                         for &(dx, dy) in dirs {
                             let mut cur = sq;
@@ -502,7 +502,15 @@ impl Position {
                                 if max.is_some_and(|m| n > m) {
                                     break;
                                 }
-                                let Some(next) = r.step(cur, -dx, -dy * fwd) else { break };
+                                let Some(next) = r.step_wrapping(cur, -dx, -dy * fwd, *wrap, *wrap_ranks) else { break };
+                                if next == sq {
+                                    break; // wrapped all the way round
+                                }
+                                // Seen forwards, this step crosses an edge into `cur`, which must be
+                                // an empty landing square (so not the target itself).
+                                if (*wrap || *wrap_ranks) && r.step(cur, -dx, -dy * fwd).is_none() && cur == sq {
+                                    break;
+                                }
                                 cur = next;
                                 let Some(p) = self.board[cur as usize] else {
                                     empty_run += 1;

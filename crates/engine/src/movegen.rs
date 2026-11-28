@@ -43,7 +43,7 @@ impl Position {
                     Movement::Leap(offsets) => {
                         for &(dx, dy) in offsets {
                             if let Some(to) = r.step(from, dx, dy * fwd) {
-                                self.add_target(from, to, rule.mode, info, None, out);
+                                self.add_target(from, to, from, rule.mode, info, None, out);
                             }
                         }
                     }
@@ -74,7 +74,7 @@ impl Position {
                                 let occupied = self.board[to as usize].is_some();
                                 if n >= *min {
                                     let passed = (rule.creates_ep && n >= 2 && !hopped).then_some(cur);
-                                    self.add_target(from, to, rule.mode, info, passed, out);
+                                    self.add_target(from, to, cur, rule.mode, info, passed, out);
                                 }
                                 if !occupied {
                                     cur = to;
@@ -95,7 +95,7 @@ impl Position {
                                     break;
                                 }
                                 if n >= *min {
-                                    self.add_target(from, land, rule.mode, info, None, out);
+                                    self.add_target(from, land, to, rule.mode, info, None, out);
                                 }
                                 cur = land;
                             }
@@ -120,10 +120,14 @@ impl Position {
         self.gen_castles(out);
     }
 
+    /// `before` is the last square the piece passes before reaching `to` (`from` for
+    /// leapers); an armoured target bounces the attacker back there.
+    #[allow(clippy::too_many_arguments)]
     fn add_target(
         &self,
         from: Sq,
         to: Sq,
+        before: Sq,
         mode: MoveMode,
         info: &KindInfo,
         ep_passed: Option<Sq>,
@@ -147,7 +151,13 @@ impl Position {
             }
             Some(target) => {
                 if target.color != us && mode != MoveMode::MoveOnly {
-                    self.push_with_promotions(from, to, info, out);
+                    if self.rules.piece(target.kind).demote_to.is_some() {
+                        // Armour: the target is demoted instead of captured and the
+                        // attacker stops on the square before contact.
+                        out.push(Move::new(from, to, MoveFlag::Strike { bounce: before }));
+                    } else {
+                        self.push_with_promotions(from, to, info, out);
+                    }
                 }
             }
         }

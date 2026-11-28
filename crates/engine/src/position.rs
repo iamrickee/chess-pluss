@@ -387,6 +387,23 @@ impl Position {
                     h ^= z.unmoved[rook_from as usize];
                 }
             }
+            MoveFlag::Strike { bounce } => {
+                // Armour: the target is demoted in place, the attacker stops short.
+                let target = self.board[m.to as usize].expect("strike without a target");
+                let demoted = Piece {
+                    kind: self.rules.piece(target.kind).demote_to.expect("strike target is armoured"),
+                    color: target.color,
+                };
+                undo.captured = Some((target, m.to));
+                self.board[m.to as usize] = Some(demoted);
+                h ^= z.piece(target, m.to) ^ z.piece(demoted, m.to);
+                if bounce != m.from {
+                    self.board[m.from as usize] = None;
+                    self.board[bounce as usize] = Some(moved);
+                    h ^= z.piece(moved, m.from) ^ z.piece(moved, bounce);
+                }
+                reset_clock = true;
+            }
             _ => {
                 self.board[m.from as usize] = None;
                 h ^= z.piece(moved, m.from);
@@ -442,6 +459,15 @@ impl Position {
                 let rook = self.board[rook_to as usize].take();
                 self.board[m.from as usize] = king;
                 self.board[rook_from as usize] = rook;
+            }
+            MoveFlag::Strike { bounce } => {
+                if bounce != m.from {
+                    self.board[bounce as usize] = None;
+                }
+                self.board[m.from as usize] = Some(u.moved);
+                if let Some((c, sq)) = u.captured {
+                    self.board[sq as usize] = Some(c);
+                }
             }
             _ => {
                 self.board[m.to as usize] = None;
@@ -597,7 +623,7 @@ impl Position {
 
     pub fn is_capture(&self, m: Move) -> bool {
         match m.flag {
-            MoveFlag::EnPassant => true,
+            MoveFlag::EnPassant | MoveFlag::Strike { .. } => true,
             MoveFlag::Castle { .. } => false,
             _ => self.board[m.to as usize].is_some(),
         }
@@ -622,6 +648,10 @@ impl Position {
         if let MoveFlag::Promotion(k) = m.flag {
             s.push('=');
             s.push(r.piece(k).def.symbol);
+        }
+        if let MoveFlag::Strike { bounce } = m.flag {
+            // Armour hit: show where the attacker ends up.
+            s += &format!(" (armour; to {})", r.square_name(bounce));
         }
         s
     }

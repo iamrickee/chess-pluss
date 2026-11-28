@@ -532,3 +532,27 @@ mod book_tests {
         assert!(g.log().is_empty() && g.cpu_thinking(), "no book for this start position");
     }
 }
+
+#[cfg(test)]
+mod army_tests {
+    use super::*;
+    use crate::cpu::InlineBackend;
+    use engine::variants::{self, Setup};
+
+    /// CPU vs CPU through the real session loop, for armies with special mechanics.
+    #[test]
+    fn cpu_games_with_special_armies_run_cleanly() {
+        for (white, black) in [("Geologic", "Classic"), ("Classic", "Geologic"), ("Angelic", "Robotic"), ("Robotic", "Geologic")] {
+            let rules = variants::matchup_by_name(white, black, Setup::Standard).unwrap();
+            let mut g = Game::new(&rules, [PlayerKind::Cpu { level: 2 }, PlayerKind::Cpu { level: 2 }]);
+            g.set_cpu_backend(Box::new(InlineBackend));
+            for _ in 0..120 {
+                if g.outcome().is_some() {
+                    break;
+                }
+                g.update();
+            }
+            assert!(g.log().len() >= 40 || g.outcome().is_some(), "{white} vs {black} stalled after {} moves", g.log().len());
+        }
+    }
+}

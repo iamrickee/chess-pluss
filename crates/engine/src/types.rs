@@ -62,6 +62,9 @@ pub enum MoveFlag {
     Promotion(PieceKind),
     /// King moves `from -> to`; the rook on `rook_from` moves to its castling square.
     Castle { rook_from: Sq },
+    /// Attack on an armoured piece on `to`: it is demoted (not captured) and the
+    /// attacker ends on `bounce`, the last square before contact (may equal `from`).
+    Strike { bounce: Sq },
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]

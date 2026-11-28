@@ -16,14 +16,15 @@ pub fn army(name: &str) -> Option<Army> {
         "Classic" => Some(classic_army()),
         "Angelic" => Some(angelic_army()),
         "Robotic" => Some(robotic_army()),
-        "Geologic" | "Demonic" | "Undead" => Some(placeholder_army(name)),
+        "Geologic" => Some(geologic_army()),
+        "Demonic" | "Undead" => Some(placeholder_army(name)),
         _ => None,
     }
 }
 
 /// Armies whose special rules are not built yet (they play as [`placeholder_army`]).
 pub fn is_placeholder(name: &str) -> bool {
-    matches!(name, "Geologic" | "Demonic" | "Undead")
+    matches!(name, "Demonic" | "Undead")
 }
 
 /// Stand-in for an army whose rules are not built yet, so its art can be previewed
@@ -138,6 +139,33 @@ pub fn robotic_army() -> Army {
             PieceDef::new("Bishop", 'B', 525).wrapping_rider(orthogonal(), false, true, Both),
             PieceDef::new("Knight", 'N', 220).limited_rider(diagonal(), 2, Both),
             pawn(&['Q', 'R', 'B', 'N']),
+        ],
+        win_conditions: vec![WinCondition::Checkmate],
+        setup_swaps: Vec::new(),
+    }
+}
+
+/// Geologic: slow, armoured golems. Queen, rook and bishop reach at most 2 squares;
+/// the knight steps 1 square diagonally; pawns have no double step. Armour: when an
+/// enemy captures a geologic queen, rook, bishop or knight, it is demoted to a
+/// geologic pawn instead of removed, and the attacker bounces back to the last square
+/// before contact (leapers stay where they were). Demoted pawns can promote again.
+/// The king and pawns are unarmoured. No castling, no en passant.
+pub fn geologic_army() -> Army {
+    let pawn = PieceDef::new("Pawn", 'P', 100)
+        .leaper(vec![(0, 1)], MoveOnly)
+        .leaper(vec![(-1, 1), (1, 1)], CaptureOnly)
+        .promotes(None, &['Q', 'R', 'B', 'N'])
+        .resets_move_clock();
+    Army {
+        name: "Geologic".into(),
+        pieces: vec![
+            king(),
+            PieceDef::new("Queen", 'Q', 500).limited_rider(all_directions(), 2, Both).armoured('P'),
+            PieceDef::new("Rook", 'R', 330).limited_rider(orthogonal(), 2, Both).armoured('P'),
+            PieceDef::new("Bishop", 'B', 260).limited_rider(diagonal(), 2, Both).armoured('P'),
+            PieceDef::new("Knight", 'N', 200).leaper(diagonal(), Both).armoured('P'),
+            pawn,
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),

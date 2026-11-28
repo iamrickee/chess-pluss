@@ -138,7 +138,8 @@ Pieces without art fall back to a lettered token, so new pieces are playable bef
 - [x] Frontend-agnostic session layer and 2D test GUI
 - [x] First custom army: **Angelic** (sliders pass one blocker if they can land behind it; range 6)
 - [x] **Robotic** (straight-line sliders that wrap around the board edges; diagonal knights)
-- [ ] Geologic, Demonic, Undead armies
+- [x] **Geologic** (short-range armoured golems: hits demote pieces to pawns and bounce the attacker back)
+- [ ] Demonic, Undead armies
 - [ ] CPU-vs-CPU tournaments for balancing
 - [ ] Alternative win conditions (reach a zone, capture all, ...)
 - [ ] Auto-estimated piece values and self-play tuning per matchup

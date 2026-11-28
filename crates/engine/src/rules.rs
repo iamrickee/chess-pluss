@@ -111,6 +111,11 @@ pub struct PieceDef {
     pub promotion: Option<Promotion>,
     /// Moving this piece resets the fifty-move clock (pawns).
     pub resets_move_clock: bool,
+    /// Armour: when an enemy captures this piece it is demoted to the piece with this
+    /// symbol (same army) instead of being removed, and the attacker bounces back to
+    /// the last square before contact.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub armour: Option<char>,
 }
 
 impl PieceDef {
@@ -125,6 +130,7 @@ impl PieceDef {
             captures_ep: false,
             promotion: None,
             resets_move_clock: false,
+            armour: None,
         }
     }
 
@@ -203,6 +209,12 @@ impl PieceDef {
 
     pub fn resets_move_clock(mut self) -> Self {
         self.resets_move_clock = true;
+        self
+    }
+
+    /// See [`PieceDef::armour`].
+    pub fn armoured(mut self, demote_to: char) -> Self {
+        self.armour = Some(demote_to.to_ascii_uppercase());
         self
     }
 }
@@ -294,6 +306,8 @@ pub struct KindInfo {
     pub promotions: Vec<PieceKind>,
     /// Absolute relative-rank at which promotion happens (if any).
     pub promo_rank: Option<u8>,
+    /// Resolved armour: what this piece is demoted to when captured.
+    pub demote_to: Option<PieceKind>,
 }
 
 pub(crate) struct Zobrist {
@@ -347,6 +361,7 @@ impl Ruleset {
                     color,
                     promotions: Vec::new(),
                     promo_rank: None,
+                    demote_to: None,
                 });
             }
         }
@@ -365,6 +380,20 @@ impl Ruleset {
             }
             kinds[i].promotions = targets;
             kinds[i].promo_rank = Some(promo.rank.unwrap_or(spec.height - 1));
+        }
+        // Resolve armour (demotion target) within each army.
+        for i in 0..kinds.len() {
+            let color = kinds[i].color;
+            let Some(sym) = kinds[i].def.armour else { continue };
+            let k = army_kinds[color.index()]
+                .iter()
+                .copied()
+                .find(|&k| kinds[k as usize].def.symbol == sym)
+                .ok_or_else(|| format!("armour demotion target {sym} not in army"))?;
+            if kinds[k as usize].def.armour.is_some() {
+                return Err(format!("armour demotion target {sym} must not itself be armoured"));
+            }
+            kinds[i].demote_to = Some(k);
         }
 
         let nsq = spec.width as usize * spec.height as usize;

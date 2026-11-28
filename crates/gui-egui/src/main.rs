@@ -300,6 +300,13 @@ impl App {
                 self.game.set_paused(!paused);
             }
         });
+        if self.game.can_turn_king() {
+            let mut armed = self.game.king_armed();
+            if ui.toggle_value(&mut armed, "Turn king over (move twice)").changed() {
+                self.game.turn_king(armed);
+                self.selected = None;
+            }
+        }
 
         ui.separator();
         ui.label(egui::RichText::new(self.status_text()).strong());
@@ -345,10 +352,17 @@ impl App {
         }
         let side = self.game.side_to_move().name();
         let check = if self.game.view().checked.is_empty() { "" } else { " (check)" };
-        if self.game.cpu_thinking() {
-            format!("{side} (CPU) is thinking…{check}")
+        let which = if self.game.in_double_move() {
+            " (second move)"
+        } else if self.game.king_armed() {
+            " (king turned: first of two moves)"
         } else {
-            format!("{side} to move{check}")
+            ""
+        };
+        if self.game.cpu_thinking() {
+            format!("{side} (CPU) is thinking…{which}{check}")
+        } else {
+            format!("{side} to move{which}{check}")
         }
     }
 
@@ -411,11 +425,16 @@ impl App {
                 let sprite = if self.use_sprites { self.sprites.get(ui.ctx(), p, sprite_px) } else { None };
                 match sprite {
                     Some(tex) => {
-                        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                        // Upside down = UVs flipped both ways (a 180° turn).
+                        let uv = if p.upside_down {
+                            Rect::from_min_max(Pos2::new(1.0, 1.0), Pos2::ZERO)
+                        } else {
+                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
+                        };
                         painter.image(tex, rect, uv, Color32::WHITE);
                     }
                     // Pieces without art fall back to a lettered token.
-                    None => draw_piece(&painter, rect, p.symbol, p.color, p.royal),
+                    None => draw_piece(&painter, rect, if p.upside_down { '↓' } else { p.symbol }, p.color, p.royal),
                 }
             }
             if selected_targets.contains(&sq) {

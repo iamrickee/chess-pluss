@@ -61,6 +61,7 @@ pub(crate) struct Undo {
     ep: Option<EpInfo>,
     halfmove: u32,
     unmoved: SqSet,
+    turned: [bool; 2],
     hash: u64,
 }
 
@@ -74,6 +75,8 @@ pub struct Position {
     pub(crate) fullmove: u32,
     /// Pieces that have not moved yet (drives castling rights).
     pub(crate) unmoved: SqSet,
+    /// Per colour: the king has been turned over (the once-per-game double move is used).
+    pub(crate) turned: [bool; 2],
     pub(crate) hash: u64,
     pub(crate) undo: Vec<Undo>,
 }
@@ -119,6 +122,14 @@ impl Position {
     }
     pub fn last_move(&self) -> Option<Move> {
         self.undo.last().map(|u| u.mv)
+    }
+    /// Has `color` turned its king over (used its double move)?
+    pub fn king_turned(&self, color: Color) -> bool {
+        self.turned[color.index()]
+    }
+    /// Can `color` still use a double move (army has one and it is unused)?
+    pub fn double_move_available(&self, color: Color) -> bool {
+        self.rules.army(color).double_move && !self.turned[color.index()]
     }
     pub fn is_unmoved(&self, sq: Sq) -> bool {
         self.unmoved.contains(sq)
@@ -186,6 +197,7 @@ impl Position {
             halfmove: 0,
             fullmove: 1,
             unmoved: SqSet::default(),
+            turned: [false; 2],
             hash: 0,
             undo: Vec::new(),
         };
@@ -242,6 +254,17 @@ impl Position {
         }
         if let Some(fm) = parts.get(5) {
             pos.fullmove = fm.parse().map_err(|_| "bad fullmove number")?;
+        }
+        // Optional 7th field: colours whose king is turned over ("w", "b", "wb").
+        if let Some(t) = parts.get(6) {
+            for c in t.chars() {
+                match c {
+                    'w' => pos.turned[0] = true,
+                    'b' => pos.turned[1] = true,
+                    '-' => {}
+                    _ => return Err(format!("bad turned-king field '{t}'")),
+                }
+            }
         }
         pos.hash = pos.compute_hash();
         Ok(pos)
@@ -315,6 +338,15 @@ impl Position {
         s.push(' ');
         s += &self.ep.map_or("-".to_string(), |e| r.square_name(e.target));
         s += &format!(" {} {}", self.halfmove, self.fullmove);
+        if self.turned.iter().any(|&t| t) {
+            s.push(' ');
+            if self.turned[0] {
+                s.push('w');
+            }
+            if self.turned[1] {
+                s.push('b');
+            }
+        }
         s
     }
 
@@ -332,6 +364,11 @@ impl Position {
         }
         if let Some(e) = self.ep {
             h ^= z.ep[e.target as usize];
+        }
+        for c in Color::ALL {
+            if self.turned[c.index()] {
+                h ^= z.turned[c.index()];
+            }
         }
         h
     }
@@ -365,6 +402,7 @@ impl Position {
             ep: self.ep,
             halfmove: self.halfmove,
             unmoved: self.unmoved,
+            turned: self.turned,
             hash: self.hash,
         };
         let mut h = self.hash ^ z.side;
@@ -453,10 +491,16 @@ impl Position {
         }
 
         self.halfmove = if reset_clock { 0 } else { self.halfmove + 1 };
-        if us == Color::Black {
-            self.fullmove += 1;
+        if m.double {
+            // Turn the king over and keep the move.
+            self.turned[us.index()] = true;
+            h ^= z.turned[us.index()] ^ z.side;
+        } else {
+            if us == Color::Black {
+                self.fullmove += 1;
+            }
+            self.side = us.opposite();
         }
-        self.side = us.opposite();
         self.hash = h;
         self.undo.push(undo);
     }
@@ -464,9 +508,11 @@ impl Position {
     pub fn unmake_move(&mut self) {
         let u = self.undo.pop().expect("unmake_move: nothing to undo");
         let m = u.mv;
-        self.side = self.side.opposite();
-        if self.side == Color::Black {
-            self.fullmove -= 1;
+        if !m.double {
+            self.side = self.side.opposite();
+            if self.side == Color::Black {
+                self.fullmove -= 1;
+            }
         }
         match m.flag {
             MoveFlag::Castle { rook_from } => {
@@ -502,6 +548,7 @@ impl Position {
         self.ep = u.ep;
         self.halfmove = u.halfmove;
         self.unmoved = u.unmoved;
+        self.turned = u.turned;
         self.hash = u.hash;
     }
 
@@ -680,6 +727,9 @@ impl Position {
             // Armour hit: show where the attacker ends up.
             s += &format!(" (armour; to {})", r.square_name(bounce));
         }
+        if m.double {
+            s.insert_str(0, "(turns king) ");
+        }
         if m.flag == MoveFlag::Convert {
             s += match def.converts {
                 Some(Conversion::Transform) => " (transforms)",
@@ -701,6 +751,9 @@ impl Position {
         if let MoveFlag::Promotion(k) = m.flag {
             s.push(r.piece(k).def.symbol.to_ascii_lowercase());
         }
+        if m.double {
+            s.push('*');
+        }
         s
     }
 
@@ -712,7 +765,8 @@ impl Position {
         }
         let r = Arc::clone(&self.rules);
         moves.into_iter().find(|m| {
-            matches!(m.flag, MoveFlag::Castle { .. })
+            !m.double
+                && matches!(m.flag, MoveFlag::Castle { .. })
                 && r.square_name(m.from) + &r.square_name(m.to) == s
         })
     }

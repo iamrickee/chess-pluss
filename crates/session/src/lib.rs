@@ -102,6 +102,9 @@ pub struct PieceView {
     pub royal: bool,
     /// Name of the army this piece belongs to (frontends use it to pick an art set).
     pub army: String,
+    /// Draw this piece upside down: a Demonic king that has been turned over (double
+    /// move used, or about to be).
+    pub upside_down: bool,
 }
 
 struct CpuJob {
@@ -123,6 +126,8 @@ pub struct Game {
     backend: Box<dyn CpuBackend>,
     next_job_id: u64,
     use_book: bool,
+    /// The human has turned the king over: the next move starts a double move.
+    double_armed: bool,
 }
 
 impl Game {
@@ -152,6 +157,7 @@ impl Game {
             backend: cpu::default_backend(),
             next_job_id: 0,
             use_book: true,
+            double_armed: false,
         };
         g.refresh();
         g
@@ -193,8 +199,31 @@ impl Game {
         &self.legal
     }
 
+    /// Legal moves from `from`: double-move starts only while the king is turned over
+    /// (see [`Game::turn_king`]), ordinary moves otherwise.
     pub fn legal_moves_from(&self, from: Sq) -> Vec<Move> {
-        self.legal.iter().copied().filter(|m| m.from == from).collect()
+        self.legal.iter().copied().filter(|m| m.from == from && m.double == self.double_armed).collect()
+    }
+
+    /// Can the human to move turn their king over to start a double move (Demonic)?
+    pub fn can_turn_king(&self) -> bool {
+        self.is_human_turn() && self.legal.iter().any(|m| m.double)
+    }
+
+    /// Is the king turned over, waiting for the first move of a double move?
+    pub fn king_armed(&self) -> bool {
+        self.double_armed
+    }
+
+    /// Turn the king over (`true`) so the next move starts a double move, or back
+    /// (`false`) to change your mind before moving.
+    pub fn turn_king(&mut self, over: bool) {
+        self.double_armed = over && self.can_turn_king();
+    }
+
+    /// Is this the second move of a double move?
+    pub fn in_double_move(&self) -> bool {
+        self.pos.last_move().is_some_and(|m| m.double)
     }
 
     /// Resolves a "pick up on `from`, drop on `to`" gesture to candidate moves.
@@ -238,6 +267,9 @@ impl Game {
                         name: def.name.clone(),
                         royal: def.royal,
                         army: r.army(p.color).name.clone(),
+                        upside_down: def.royal
+                            && (self.pos.king_turned(p.color)
+                                || (self.double_armed && p.color == self.pos.side_to_move())),
                     }
                 })
             })
@@ -298,7 +330,11 @@ impl Game {
         }
         self.pop();
         let any_human = self.players.contains(&PlayerKind::Human);
-        while any_human && !self.log.is_empty() && self.players[self.side_to_move().index()] != PlayerKind::Human {
+        // Keep going back past CPU turns and half-finished double moves.
+        while !self.log.is_empty()
+            && ((any_human && self.players[self.side_to_move().index()] != PlayerKind::Human)
+                || self.in_double_move())
+        {
             self.pop();
         }
         self.refresh();
@@ -387,6 +423,7 @@ impl Game {
     }
 
     fn refresh(&mut self) {
+        self.double_armed = false;
         self.legal = self.pos.legal_moves();
         self.outcome = self.pos.outcome();
     }
@@ -542,7 +579,7 @@ mod army_tests {
     /// CPU vs CPU through the real session loop, for armies with special mechanics.
     #[test]
     fn cpu_games_with_special_armies_run_cleanly() {
-        for (white, black) in [("Geologic", "Classic"), ("Classic", "Geologic"), ("Angelic", "Robotic"), ("Robotic", "Geologic"), ("Undead", "Classic"), ("Geologic", "Undead")] {
+        for (white, black) in [("Geologic", "Classic"), ("Classic", "Geologic"), ("Angelic", "Robotic"), ("Robotic", "Geologic"), ("Undead", "Classic"), ("Geologic", "Undead"), ("Demonic", "Classic"), ("Undead", "Demonic")] {
             let rules = variants::matchup_by_name(white, black, Setup::Standard).unwrap();
             let mut g = Game::new(&rules, [PlayerKind::Cpu { level: 2 }, PlayerKind::Cpu { level: 2 }]);
             g.set_cpu_backend(Box::new(InlineBackend));
@@ -554,5 +591,41 @@ mod army_tests {
             }
             assert!(g.log().len() >= 40 || g.outcome().is_some(), "{white} vs {black} stalled after {} moves", g.log().len());
         }
+    }
+
+    #[test]
+    fn human_double_move_turn_king_and_undo() {
+        let rules = variants::matchup_by_name("Demonic", "Classic", Setup::Standard).unwrap();
+        let mut g = Game::new(&rules, [PlayerKind::Human, PlayerKind::Cpu { level: 1 }]);
+        g.set_cpu_backend(Box::new(InlineBackend));
+        g.set_use_book(false);
+        let sq = |s: &str| rules.parse_square(s).unwrap();
+        assert!(g.can_turn_king());
+        // Without turning the king, a drop gives exactly the ordinary move.
+        assert_eq!(g.moves_between(sq("e2"), sq("e4")).len(), 1);
+        assert!(!g.moves_between(sq("e2"), sq("e4"))[0].double);
+        g.turn_king(true);
+        assert!(g.king_armed());
+        assert!(g.view().squares[sq("e1") as usize].as_ref().unwrap().upside_down);
+        let m = g.moves_between(sq("e2"), sq("e4"));
+        assert_eq!(m.len(), 1);
+        assert!(m[0].double);
+        g.play(m[0]).unwrap();
+        assert!(g.is_human_turn() && g.in_double_move() && !g.can_turn_king());
+        assert!(g.view().squares[sq("e1") as usize].as_ref().unwrap().upside_down, "stays turned");
+        let m2 = g.moves_between(sq("d2"), sq("d4"));
+        g.play(m2[0]).unwrap();
+        for _ in 0..50 {
+            if g.is_human_turn() {
+                break;
+            }
+            g.update();
+        }
+        assert_eq!(g.log().len(), 3, "CPU replied once");
+        // Undo takes back the CPU reply and both halves of the double move.
+        g.undo();
+        assert!(g.log().is_empty(), "{:?}", g.log().iter().map(|r| &r.notation).collect::<Vec<_>>());
+        assert!(g.can_turn_king());
+        assert!(!g.view().squares[sq("e1") as usize].as_ref().unwrap().upside_down);
     }
 }

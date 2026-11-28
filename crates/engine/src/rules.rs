@@ -296,6 +296,10 @@ pub struct Army {
     /// symbols (e.g. `('B', 'R')` puts rooks where bishops would stand).
     #[cfg_attr(feature = "serde", serde(default))]
     pub setup_swaps: Vec<(char, char)>,
+    /// Once per game this army may move twice in a row (Demonic): not while in check,
+    /// and the first of the two moves may not give check.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub double_move: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -350,6 +354,8 @@ pub(crate) struct Zobrist {
     pub side: u64,
     pub ep: Vec<u64>,
     pub unmoved: Vec<u64>,
+    /// "King turned over" (double move used) per colour.
+    pub turned: [u64; 2],
     nsq: usize,
 }
 
@@ -446,6 +452,7 @@ impl Ruleset {
             side: rng.next_u64(),
             ep: (0..nsq).map(|_| rng.next_u64()).collect(),
             unmoved: (0..nsq).map(|_| rng.next_u64()).collect(),
+            turned: [rng.next_u64(), rng.next_u64()],
             nsq,
         };
 

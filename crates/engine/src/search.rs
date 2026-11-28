@@ -140,7 +140,11 @@ impl Searcher<'_> {
                 pos.make_move(m);
                 // With noise, every root move needs an exact score, so use a full window.
                 let a = if noise > 0 { -INF } else { alpha };
-                let mut score = -self.negamax(pos, depth as i32 - 1, -INF, -a, 1);
+                let mut score = if m.double {
+                    self.negamax(pos, depth as i32 - 1, a, INF, 1)
+                } else {
+                    -self.negamax(pos, depth as i32 - 1, -INF, -a, 1)
+                };
                 pos.unmake_move();
                 if self.aborted {
                     break;
@@ -246,7 +250,12 @@ impl Searcher<'_> {
         for m in moves {
             let quiet = !pos.is_capture(m) && !matches!(m.flag, MoveFlag::Promotion(_));
             pos.make_move(m);
-            let score = -self.negamax(pos, depth - 1, -beta, -alpha, ply + 1);
+            // A double move keeps the turn: same side, so no negation.
+            let score = if m.double {
+                self.negamax(pos, depth - 1, alpha, beta, ply + 1)
+            } else {
+                -self.negamax(pos, depth - 1, -beta, -alpha, ply + 1)
+            };
             pos.unmake_move();
             if self.aborted {
                 return 0;

@@ -77,10 +77,14 @@ pub struct Move {
     pub from: Sq,
     pub to: Sq,
     pub flag: MoveFlag,
+    /// Demonic double move: the mover turns its king over and moves again after this
+    /// move (the side to move does not change). Once per game.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub double: bool,
 }
 
 impl Move {
     pub fn new(from: Sq, to: Sq, flag: MoveFlag) -> Self {
-        Move { from, to, flag }
+        Move { from, to, flag, double: false }
     }
 }

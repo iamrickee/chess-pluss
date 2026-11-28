@@ -10,6 +10,7 @@ impl Position {
         let mut moves = Vec::with_capacity(64);
         self.pseudo_moves(&mut moves);
         if !self.rules.spec.royal_check {
+            self.add_double_moves(&mut moves);
             return moves;
         }
         let us = self.side;
@@ -19,7 +20,27 @@ impl Position {
             self.unmake_move();
             ok
         });
+        self.add_double_moves(&mut moves);
         moves
+    }
+
+    /// Demonic double move: once per game, not while in check, and the first move
+    /// may not give check. Each eligible legal move gets a `double` twin.
+    fn add_double_moves(&mut self, moves: &mut Vec<Move>) {
+        let us = self.side;
+        if !self.double_move_available(us) || self.in_check(us) {
+            return;
+        }
+        let n = moves.len();
+        for i in 0..n {
+            let m = Move { double: true, ..moves[i] };
+            self.make_move(m);
+            let gives_check = self.in_check(us.opposite());
+            self.unmake_move();
+            if !gives_check {
+                moves.push(m);
+            }
+        }
     }
 
     /// Moves that obey piece movement rules but may leave a royal piece attacked.

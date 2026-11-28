@@ -7,6 +7,9 @@ use crate::types::Color;
 /// Below this much non-pawn material, royals are encouraged to centralise.
 const ENDGAME_MATERIAL: i32 = 1500;
 
+/// An unused Demonic double move is worth keeping until it wins something.
+const DOUBLE_MOVE_BONUS: i32 = 60;
+
 /// Score in centipawns from the side to move's point of view.
 pub fn evaluate(pos: &Position) -> i32 {
     let r = pos.rules();
@@ -15,7 +18,7 @@ pub fn evaluate(pos: &Position) -> i32 {
     let mut material = [0i32; 2];
     for (_, p) in pos.pieces() {
         let d = &r.piece(p.kind).def;
-        if !d.royal && d.promotion.is_none() {
+        if !d.royal && d.promotion.is_none() && d.symbol != 'P' {
             material[p.color.index()] += d.value;
         }
     }
@@ -38,10 +41,19 @@ pub fn evaluate(pos: &Position) -> i32 {
             }
         } else if d.promotion.is_some() {
             v += rel_rank * rel_rank * 2 + centrality;
+        } else if d.symbol == 'P' {
+            // Pawns that can't promote: advancing is worth little in itself.
+            v += rel_rank * 2 + centrality;
         } else {
             v += centrality * 3;
         }
         score[p.color.index()] += v;
+    }
+
+    for c in Color::ALL {
+        if pos.double_move_available(c) {
+            score[c.index()] += DOUBLE_MOVE_BONUS;
+        }
     }
 
     let s = score[0] - score[1];

@@ -18,14 +18,14 @@ pub fn army(name: &str) -> Option<Army> {
         "Robotic" => Some(robotic_army()),
         "Geologic" => Some(geologic_army()),
         "Undead" => Some(undead_army()),
-        "Demonic" => Some(placeholder_army(name)),
+        "Demonic" => Some(demonic_army()),
         _ => None,
     }
 }
 
 /// Armies whose special rules are not built yet (they play as [`placeholder_army`]).
-pub fn is_placeholder(name: &str) -> bool {
-    matches!(name, "Demonic")
+pub fn is_placeholder(_name: &str) -> bool {
+    false
 }
 
 /// Stand-in for an army whose rules are not built yet, so its art can be previewed
@@ -43,6 +43,7 @@ pub fn placeholder_army(name: &str) -> Army {
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),
+        double_move: false,
     }
 }
 
@@ -98,6 +99,7 @@ pub fn classic_army() -> Army {
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),
+        double_move: false,
     }
 }
 
@@ -122,6 +124,7 @@ pub fn angelic_army() -> Army {
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),
+        double_move: false,
     }
 }
 
@@ -143,6 +146,7 @@ pub fn robotic_army() -> Army {
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),
+        double_move: false,
     }
 }
 
@@ -170,6 +174,7 @@ pub fn geologic_army() -> Army {
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),
+        double_move: false,
     }
 }
 
@@ -204,6 +209,39 @@ pub fn undead_army() -> Army {
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),
+        double_move: false,
+    }
+}
+
+/// Demonic: a standard roster that can, once per game, move twice in a row (the
+/// player turns the king upside down to announce it; it stays that way). Not allowed
+/// while in check, and the first of the two moves may not give check; either move may
+/// capture and the same piece may move both times. Drawback: pawns never promote.
+/// No castling, no en passant.
+pub fn demonic_army() -> Army {
+    let demonic_pawn = PieceDef::new("Pawn", 'P', 100)
+        .leaper(vec![(0, 1)], MoveOnly)
+        .rule(MoveRule {
+            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: false, wrap: false, wrap_ranks: false },
+            mode: MoveOnly,
+            condition: Condition::OnRank(1),
+            creates_ep: true,
+        })
+        .leaper(vec![(-1, 1), (1, 1)], CaptureOnly)
+        .resets_move_clock();
+    Army {
+        name: "Demonic".into(),
+        pieces: vec![
+            king(),
+            PieceDef::new("Queen", 'Q', 900).rider(all_directions(), Both),
+            PieceDef::new("Rook", 'R', 500).rider(orthogonal(), Both),
+            PieceDef::new("Bishop", 'B', 330).rider(diagonal(), Both),
+            knight(),
+            demonic_pawn,
+        ],
+        win_conditions: vec![WinCondition::Checkmate],
+        setup_swaps: Vec::new(),
+        double_move: true,
     }
 }
 

@@ -1,12 +1,13 @@
 //! Minimal 2D test frontend. Everything it knows about the game comes from the
 //! `session` crate's `Game` API, so other frontends (3D, mobile, web) work the same way.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use engine::{Color, DrawReason, GameOutcome, Move, MoveFlag, Ruleset, Sq, WinReason};
-use session::{BoardView, Game, GameEvent, PlayerKind, MAX_LEVEL};
+use session::{BoardView, Game, GameEvent, PieceView, PlayerKind, MAX_LEVEL};
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -35,6 +36,31 @@ struct App {
     flipped: bool,
     fen_input: String,
     message: String,
+    use_sprites: bool,
+    sprites: SpriteCache,
+}
+
+/// Textures for piece art, keyed by army, symbol, colour and pixel size.
+/// `None` entries remember pieces that have no art, so we don't retry every frame.
+#[derive(Default)]
+struct SpriteCache {
+    textures: HashMap<(String, char, Color, u32), Option<egui::TextureHandle>>,
+}
+
+impl SpriteCache {
+    fn get(&mut self, ctx: &egui::Context, p: &PieceView, px: u32) -> Option<egui::TextureId> {
+        let key = (p.army.clone(), p.symbol, p.color, px);
+        self.textures
+            .entry(key)
+            .or_insert_with(|| {
+                let rgba = sprites::render_piece(&p.army, p.symbol, p.color, px)?;
+                let image = egui::ColorImage::from_rgba_premultiplied([px as usize, px as usize], &rgba);
+                let name = format!("{}-{}-{:?}-{px}", p.army, p.symbol, p.color);
+                Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
+            })
+            .as_ref()
+            .map(|t| t.id())
+    }
 }
 
 impl App {
@@ -52,6 +78,8 @@ impl App {
             promotion_choices: Vec::new(),
             flipped: false,
             message: String::new(),
+            use_sprites: true,
+            sprites: SpriteCache::default(),
         }
     }
 
@@ -196,6 +224,7 @@ impl App {
             if ui.button("Flip").clicked() {
                 self.flipped = !self.flipped;
             }
+            ui.checkbox(&mut self.use_sprites, "Piece art");
             let paused = self.game.paused();
             if ui.button(if paused { "Resume CPU" } else { "Pause CPU" }).clicked() {
                 self.game.set_paused(!paused);
@@ -260,11 +289,14 @@ impl App {
         let cell = ((avail.x - 30.0) / w).min((avail.y - 30.0) / h).max(10.0);
         let (response, painter) = ui.allocate_painter(Vec2::new(cell * w + 30.0, cell * h + 30.0), Sense::click());
         let origin = response.rect.min + Vec2::new(24.0, 6.0);
+        // Rasterise sprites at the on-screen pixel size, bucketed to avoid re-rendering on every resize step.
+        let sprite_px = ((cell * ui.ctx().pixels_per_point()) as u32).div_ceil(32).max(1) * 32;
+        let flipped = self.flipped;
 
         let to_screen = |sq: Sq| -> Rect {
             let file = sq % view.width as Sq;
             let rank = sq / view.width as Sq;
-            let (col, row) = if self.flipped {
+            let (col, row) = if flipped {
                 (view.width as Sq - 1 - file, rank)
             } else {
                 (file, view.height as Sq - 1 - rank)
@@ -306,7 +338,15 @@ impl App {
             painter.rect_filled(rect, 0.0, fill);
 
             if let Some(p) = &view.squares[sq as usize] {
-                draw_piece(&painter, rect, p.symbol, p.color, p.royal);
+                let sprite = if self.use_sprites { self.sprites.get(ui.ctx(), p, sprite_px) } else { None };
+                match sprite {
+                    Some(tex) => {
+                        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                        painter.image(tex, rect, uv, Color32::WHITE);
+                    }
+                    // Pieces without art fall back to a lettered token.
+                    None => draw_piece(&painter, rect, p.symbol, p.color, p.royal),
+                }
             }
             if selected_targets.contains(&sq) {
                 let r = if view.squares[sq as usize].is_some() { cell * 0.46 } else { cell * 0.14 };

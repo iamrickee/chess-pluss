@@ -1,0 +1,10 @@
+[package]
+name = "sprites"
+description = "Piece art for chess-pluss: SVG templates + per-army palettes, rasterised on demand"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+engine = { path = "../engine" }
+resvg = "0.50.0"

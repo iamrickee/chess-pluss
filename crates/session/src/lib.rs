@@ -95,6 +95,8 @@ pub struct PieceView {
     pub symbol: char,
     pub name: String,
     pub royal: bool,
+    /// Name of the army this piece belongs to (frontends use it to pick an art set).
+    pub army: String,
 }
 
 struct CpuJob {
@@ -222,6 +224,7 @@ impl Game {
                         symbol: def.symbol,
                         name: def.name.clone(),
                         royal: def.royal,
+                        army: r.army(p.color).name.clone(),
                     }
                 })
             })

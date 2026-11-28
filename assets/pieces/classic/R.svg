@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M33 36 H67 L70 78 H30 Z"/>
+    <path d="M27 15 H38 V23 H44.5 V15 H55.5 V23 H62 V15 H73 V36 H27 Z"/>
+    <rect x="45" y="49" width="10" height="15" rx="5" fill="{{accent}}"/>
+    <rect x="22" y="78" width="56" height="11" rx="4"/>
+    <line x1="30" y1="83.5" x2="70" y2="83.5" stroke="{{accent}}" stroke-width="2"/>
+  </g>
+</svg>

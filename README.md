@@ -50,9 +50,11 @@ On the test board, click a piece and then its destination. Each side can be huma
 ## Architecture
 
 ```
+assets/pieces/  SVG piece templates, one folder per army.
 crates/
 ├── engine/    Rules, board, move generation, search, evaluation, perft. No dependencies.
 ├── session/   Frontend-agnostic game controller: players, CPU threads, undo, events.
+├── sprites/   Piece art: SVG templates + per-army palettes, rasterised on demand or exported to PNG.
 └── gui-egui/  Minimal 2D test frontend (egui / eframe).
 ```
 
@@ -91,6 +93,20 @@ let lancer = PieceDef::new("Lancer", 'L', 400)
 
 An `Army` groups pieces with its win conditions. A `RulesetSpec` puts two armies on a board with a
 starting FEN and rule options (royal-check legality, draw rules).
+
+## Piece art
+
+Each piece is one SVG template in `assets/pieces/<army>/<SYMBOL>.svg`. Templates use `{{fill}}`,
+`{{stroke}}` and `{{accent}}` placeholders, and each army supplies a palette for both sides. One
+drawing therefore serves both colours, and every army shares the same base, stroke weight and
+proportions while keeping its own accent.
+
+```sh
+# Export PNG sprites and a contact sheet (e.g. for Unity or mobile frontends)
+cargo run -p sprites --bin export-sprites --release -- target/sprites 256
+```
+
+Pieces without art fall back to a lettered token, so new pieces are playable before they're drawn.
 
 ## Roadmap
 

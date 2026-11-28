@@ -1,4 +1,4 @@
-//! Geologic army rules: short range (Q/R/B 2 squares, knight 1 diagonal), pawns with
+//! Geologic army rules: short range (Q/R/B 2 squares, knight jumps exactly 2 diagonally), pawns with
 //! no double step, and armour: capturing a geologic Q/R/B/N demotes it to a pawn and
 //! the attacker bounces back to the last square before contact.
 
@@ -112,8 +112,9 @@ fn short_range_movement() {
     assert_eq!(moves_from(&mut pos, "d4").len(), 8, "bishop: 2 squares each way");
     let mut pos = geologic_vs_classic("4k3/8/8/8/3Q4/8/8/4K3 w - - 0 1");
     assert_eq!(moves_from(&mut pos, "d4").len(), 16, "queen: 2 squares each way");
-    let mut pos = geologic_vs_classic("4k3/8/8/8/3N4/8/8/4K3 w - - 0 1");
-    assert_eq!(moves_from(&mut pos, "d4"), ["d4c3", "d4c5", "d4e3", "d4e5"], "knight: 1 diagonal");
+    // Knight: exactly 2 diagonally, jumping over blockers (own pawn on e5 doesn't stop d4-f6).
+    let mut pos = geologic_vs_classic("4k3/8/8/4P3/3N4/8/8/4K3 w - - 0 1");
+    assert_eq!(moves_from(&mut pos, "d4"), ["d4b2", "d4b6", "d4f2", "d4f6"], "knight jumps 2 diagonally, never 1");
     let mut pos = geologic_vs_classic("4k3/8/8/8/8/8/3P4/4K3 w - - 0 1");
     assert_eq!(moves_from(&mut pos, "d2"), ["d2d3"], "no double step");
 }
@@ -129,7 +130,7 @@ fn opening_position() {
     let rules = variants::matchup_by_name("Geologic", "Classic", Setup::Standard).unwrap();
     let mut pos = rules.start_position();
     assert!(pos.to_fen().ends_with("RNBQKBNR w kq - 0 1"), "no castling for Geologic");
-    assert_eq!(perft(&mut pos, 1), 8, "only single pawn steps");
+    assert_eq!(perft(&mut pos, 1), 10, "8 single pawn steps + knights jumping b1-d3, g1-e3");
     let before = pos.to_fen();
     assert!(perft(&mut pos, 3) > 0);
     assert_eq!(pos.to_fen(), before);

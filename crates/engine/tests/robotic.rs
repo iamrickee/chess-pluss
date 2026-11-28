@@ -1,6 +1,6 @@
 //! Robotic army rules. All sliders move straight only and wrap like conveyor belts:
 //! rooks sideways (A <-> H), bishops top/bottom (1 <-> 8), the queen both ways.
-//! Crossing an edge needs an empty landing square. Knights move diagonally up to 2.
+//! Crossing an edge needs an empty landing square. Knights jump 1 or 2 squares diagonally.
 //! No castling or en passant.
 
 use std::sync::Arc;
@@ -96,13 +96,15 @@ fn queen_moves_straight_and_wraps_both_ways() {
 }
 
 #[test]
-fn knight_moves_diagonally_up_to_two() {
-    let mut pos = robotic_vs_classic("4k3/8/8/8/3N4/8/8/4K3 w - - 0 1");
+fn knight_jumps_one_or_two_diagonally() {
+    // Own pawn on e5 doesn't block the jump to f6.
+    let mut pos = robotic_vs_classic("4k3/8/8/4P3/3N4/8/8/4K3 w - - 0 1");
     let n = moves_from(&mut pos, "d4");
-    assert!(n.contains(&"d4f6".to_string()), "2 squares diagonally");
+    assert!(n.contains(&"d4f6".to_string()), "jumps 2 squares diagonally");
     assert!(!n.contains(&"d4g7".to_string()), "not 3");
     assert!(!n.contains(&"d4e6".to_string()), "no classic knight jump");
-    assert_eq!(n.len(), 8, "{n:?}");
+    assert!(!n.contains(&"d4e6".to_string()), "no classic knight jump");
+    assert_eq!(n.len(), 7, "{n:?}");
 }
 
 #[test]
@@ -111,9 +113,9 @@ fn opening_position() {
     let mut pos = rules.start_position();
     let fen = pos.to_fen();
     assert!(fen.ends_with("RNBQKBNR w kq - 0 1"), "standard layout, no castling for Robotic: {fen}");
-    // Only pawns can move: the back rank can't wrap onto the occupied enemy back rank
+    // Only pawns and knights can move: the back rank can't wrap onto the occupied enemy back rank
     // (landing rule), and sideways wraps land on their own pieces.
-    assert_eq!(perft(&mut pos, 1), 16);
+    assert_eq!(perft(&mut pos, 1), 18, "16 pawn moves + knights jumping b1-d3, g1-e3");
     let n = perft(&mut pos, 3);
     assert!(n > 0);
 }

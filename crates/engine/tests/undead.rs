@@ -1,4 +1,4 @@
-//! Undead army rules: Q/R/B capped at 4 squares, normal knight and king. Undead pawns
+//! Undead army rules: Q/R/B capped at 3 squares, normal knight and king. Undead pawns
 //! can't capture pawns; capturing any other piece transforms the pawn into the undead
 //! piece with the same symbol. Undead pawns never promote. Armour beats conversion.
 
@@ -54,12 +54,12 @@ fn pawn_transforms_into_what_it_captures() {
 
 #[test]
 fn transformed_pieces_follow_undead_rules() {
-    // Pawn takes a classic queen and becomes an undead queen: 4-square cap.
+    // Pawn takes a classic queen and becomes an undead queen: 3-square cap.
     let mut pos = undead_vs("Classic", "4k3/8/8/8/8/8/1q5K/P7 w - - 0 1");
     play(&mut pos, "a1b2");
     play(&mut pos, "e8d8");
     let q = moves_from(&mut pos, "b2");
-    assert!(q.contains(&"b2f6".to_string()) && !q.contains(&"b2g7".to_string()), "{q:?}");
+    assert!(q.contains(&"b2e5".to_string()) && !q.contains(&"b2f6".to_string()), "{q:?}");
 }
 
 #[test]

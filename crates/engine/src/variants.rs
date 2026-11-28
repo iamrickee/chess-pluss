@@ -102,7 +102,7 @@ pub fn classic_army() -> Army {
 }
 
 /// How far Angelic sliders reach, including hops.
-pub const ANGELIC_RANGE: u8 = 6;
+pub const ANGELIC_RANGE: u8 = 5;
 
 /// Angelic: queen, rook and bishop may pass over one blocking piece (either colour) per
 /// move if the square directly behind it is empty, then keep sliding and may capture.
@@ -129,7 +129,7 @@ pub fn angelic_army() -> Army {
 /// conveyor belts. Rooks wrap sideways (file A <-> H), bishops move straight (not
 /// diagonally) and wrap top/bottom (rank 1 <-> 8), the queen moves straight and wraps
 /// both ways. Crossing an edge needs an empty landing square. Knights are the only
-/// diagonal piece: up to 2 squares. No castling, no en passant.
+/// diagonal piece: it jumps 1 or 2 squares diagonally. No castling, no en passant.
 pub fn robotic_army() -> Army {
     Army {
         name: "Robotic".into(),
@@ -138,7 +138,7 @@ pub fn robotic_army() -> Army {
             PieceDef::new("Queen", 'Q', 650).wrapping_rider(orthogonal(), true, true, Both),
             PieceDef::new("Rook", 'R', 525).wrapping_rider(orthogonal(), true, false, Both),
             PieceDef::new("Bishop", 'B', 525).wrapping_rider(orthogonal(), false, true, Both),
-            PieceDef::new("Knight", 'N', 220).limited_rider(diagonal(), 2, Both),
+            PieceDef::new("Knight", 'N', 270).leaper([diagonal(), symmetric(2, 2)].concat(), Both),
             pawn(&['Q', 'R', 'B', 'N']),
         ],
         win_conditions: vec![WinCondition::Checkmate],
@@ -147,7 +147,7 @@ pub fn robotic_army() -> Army {
 }
 
 /// Geologic: slow, armoured golems. Queen, rook and bishop reach at most 2 squares;
-/// the knight steps 1 square diagonally; pawns have no double step. Armour: when an
+/// the knight jumps exactly 2 squares diagonally (over anything in between); pawns have no double step. Armour: when an
 /// enemy captures a geologic queen, rook, bishop or knight, it is demoted to a
 /// geologic pawn instead of removed, and the attacker bounces back to the last square
 /// before contact (leapers stay where they were). Demoted pawns can promote again.
@@ -165,7 +165,7 @@ pub fn geologic_army() -> Army {
             PieceDef::new("Queen", 'Q', 500).limited_rider(all_directions(), 2, Both).armoured('P'),
             PieceDef::new("Rook", 'R', 330).limited_rider(orthogonal(), 2, Both).armoured('P'),
             PieceDef::new("Bishop", 'B', 260).limited_rider(diagonal(), 2, Both).armoured('P'),
-            PieceDef::new("Knight", 'N', 200).leaper(diagonal(), Both).armoured('P'),
+            PieceDef::new("Knight", 'N', 220).leaper(symmetric(2, 2), Both).armoured('P'),
             pawn,
         ],
         win_conditions: vec![WinCondition::Checkmate],
@@ -174,7 +174,7 @@ pub fn geologic_army() -> Army {
 }
 
 /// Undead: a normal roster with limits, plus vampire pawns. Queen, rook and bishop
-/// reach at most 4 squares; the knight and king are normal (the king captures
+/// reach at most 3 squares; the knight and king are normal (the king captures
 /// normally, so checkmate works as usual). Undead pawns cannot capture pawns; when
 /// one captures any other piece it transforms into the undead piece with the same
 /// symbol on that square. Undead pawns never promote (transforming is their way up).
@@ -196,9 +196,9 @@ pub fn undead_army() -> Army {
         name: "Undead".into(),
         pieces: vec![
             king(),
-            PieceDef::new("Queen", 'Q', 750).limited_rider(all_directions(), 4, Both),
-            PieceDef::new("Rook", 'R', 420).limited_rider(orthogonal(), 4, Both),
-            PieceDef::new("Bishop", 'B', 280).limited_rider(diagonal(), 4, Both),
+            PieceDef::new("Queen", 'Q', 700).limited_rider(all_directions(), 3, Both),
+            PieceDef::new("Rook", 'R', 380).limited_rider(orthogonal(), 3, Both),
+            PieceDef::new("Bishop", 'B', 260).limited_rider(diagonal(), 3, Both),
             PieceDef::new("Knight", 'N', 300).leaper(symmetric(1, 2), Both),
             undead_pawn,
         ],

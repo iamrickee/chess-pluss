@@ -8,6 +8,7 @@
 //!
 //! This crate has no knowledge of any frontend.
 
+pub mod book;
 pub mod eval;
 pub mod movegen;
 pub mod perft;

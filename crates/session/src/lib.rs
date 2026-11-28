@@ -41,8 +41,10 @@ pub fn cpu_limits(level: u8, seed: u64) -> SearchLimits {
     SearchLimits { max_depth, time_limit: time_ms.map(Duration::from_millis), root_noise, seed }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct CpuInfo {
+    /// The move came from the opening book (no search; the other fields are zero).
+    pub from_book: bool,
     pub depth: u8,
     pub score: i32,
     pub nodes: u64,
@@ -120,6 +122,7 @@ pub struct Game {
     start_fen: String,
     backend: Box<dyn CpuBackend>,
     next_job_id: u64,
+    use_book: bool,
 }
 
 impl Game {
@@ -148,6 +151,7 @@ impl Game {
             start_fen: pos_fen,
             backend: cpu::default_backend(),
             next_job_id: 0,
+            use_book: true,
         };
         g.refresh();
         g
@@ -312,7 +316,7 @@ impl Game {
                         && let Some(m) = res.best_move
                         && self.legal.contains(&m)
                     {
-                        let info = CpuInfo { depth: res.depth, score: res.score, nodes: res.nodes, elapsed: res.elapsed };
+                        let info = CpuInfo { from_book: false, depth: res.depth, score: res.score, nodes: res.nodes, elapsed: res.elapsed };
                         events.extend(self.apply(m, Some(info)));
                     }
                 }
@@ -328,10 +332,33 @@ impl Game {
             && !self.paused
             && let PlayerKind::Cpu { level } = self.players[self.side_to_move().index()]
         {
-            self.start_cpu(level);
-            events.push(GameEvent::CpuThinking(self.side_to_move()));
+            if let Some(m) = self.book_move() {
+                let info = CpuInfo { from_book: true, ..CpuInfo::default() };
+                events.extend(self.apply(m, Some(info)));
+            } else {
+                self.start_cpu(level);
+                events.push(GameEvent::CpuThinking(self.side_to_move()));
+            }
         }
         events
+    }
+
+    /// Whether CPU players use an opening book when one exists for this matchup.
+    pub fn use_book(&self) -> bool {
+        self.use_book
+    }
+
+    pub fn set_use_book(&mut self, on: bool) {
+        self.use_book = on;
+    }
+
+    fn book_move(&mut self) -> Option<Move> {
+        if !self.use_book {
+            return None;
+        }
+        let book = engine::book::book_for(self.pos.rules())?;
+        self.seed = self.seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        book.pick(&mut self.pos, &mut engine::rng::Rng::new(self.seed))
     }
 
     // ---------------------------------------------------------------- internals
@@ -471,5 +498,37 @@ mod backend_tests {
         g.update(); // starts (and, inline, finishes) the search
         g.update(); // collects the result
         assert_eq!(g.log().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod book_tests {
+    use super::*;
+    use engine::variants;
+
+    #[test]
+    fn cpu_opens_from_the_book_instantly() {
+        let rules = variants::standard();
+        let mut g = Game::new(&rules, [PlayerKind::Cpu { level: 6 }, PlayerKind::Cpu { level: 6 }]);
+        for _ in 0..4 {
+            g.update(); // book moves are played immediately, no search started
+        }
+        assert_eq!(g.log().len(), 4);
+        assert!(g.log().iter().all(|r| r.cpu.as_ref().is_some_and(|c| c.from_book)));
+        assert!(!g.cpu_thinking());
+    }
+
+    #[test]
+    fn book_can_be_disabled_and_skips_chess960() {
+        let rules = variants::standard();
+        let mut g = Game::new(&rules, [PlayerKind::Cpu { level: 1 }, PlayerKind::Human]);
+        g.set_use_book(false);
+        g.update();
+        assert!(g.log().is_empty() && g.cpu_thinking(), "searched instead of booking");
+
+        let rules = variants::chess960(7);
+        let mut g = Game::new(&rules, [PlayerKind::Cpu { level: 1 }, PlayerKind::Human]);
+        g.update();
+        assert!(g.log().is_empty() && g.cpu_thinking(), "no book for this start position");
     }
 }

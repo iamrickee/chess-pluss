@@ -26,6 +26,9 @@ which game it is playing.
   counts exactly across the standard and Chess960 test suites.
 - **Generic search:** iterative deepening, alpha-beta, transposition table, quiescence search, check
   extensions, killer moves, and CPU difficulty levels 1–6.
+- **Per-matchup opening books.** A plain-text book of mainstream openings for Classic vs Classic
+  (`crates/engine/books/classic.txt`). Books are tied to an exact matchup, so they never fire in
+  Chess960 or games with custom armies.
 - **Frontend-agnostic.** The engine has zero dependencies. A small session layer exposes a
   `view / play / update` API that any frontend can drive: 2D, 3D, mobile, web or a network server.
 

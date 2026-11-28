@@ -60,6 +60,7 @@ struct App {
     fen_input: String,
     message: String,
     use_sprites: bool,
+    use_book: bool,
     sprites: SpriteCache,
     #[cfg(target_arch = "wasm32")]
     cpu_backend: web_worker::WorkerBackend,
@@ -103,6 +104,7 @@ impl App {
             flipped: false,
             message: String::new(),
             use_sprites: true,
+            use_book: true,
             sprites: SpriteCache::default(),
             #[cfg(target_arch = "wasm32")]
             cpu_backend: web_worker::WorkerBackend::default(),
@@ -115,6 +117,7 @@ impl App {
     /// Platform setup for every new game (in the browser: run the CPU in a Web Worker).
     #[allow(unused_mut)]
     fn prepare(&self, mut game: Game) -> Game {
+        game.set_use_book(self.use_book);
         #[cfg(target_arch = "wasm32")]
         game.set_cpu_backend(Box::new(self.cpu_backend.clone()));
         game
@@ -163,7 +166,9 @@ impl App {
             match e {
                 GameEvent::MovePlayed(rec) => {
                     self.fen_input = self.game.fen();
-                    if let Some(info) = rec.cpu {
+                    if rec.cpu.as_ref().is_some_and(|i| i.from_book) {
+                        self.message = format!("CPU: {}  (opening book)", rec.notation);
+                    } else if let Some(info) = rec.cpu {
                         self.message = format!(
                             "CPU: {}  (depth {}, eval {}, {} nodes, {:.2}s)",
                             rec.notation,
@@ -263,6 +268,9 @@ impl App {
                 self.flipped = !self.flipped;
             }
             ui.checkbox(&mut self.use_sprites, "Piece art");
+            if ui.checkbox(&mut self.use_book, "Opening book").changed() {
+                self.game.set_use_book(self.use_book);
+            }
             let paused = self.game.paused();
             if ui.button(if paused { "Resume CPU" } else { "Pause CPU" }).clicked() {
                 self.game.set_paused(!paused);

@@ -9,6 +9,10 @@ use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Str
 use engine::{Color, DrawReason, GameOutcome, Move, MoveFlag, Ruleset, Sq, WinReason};
 use session::{BoardView, Game, GameEvent, PieceView, PlayerKind, MAX_LEVEL};
 
+#[cfg(target_arch = "wasm32")]
+mod web_worker;
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -17,6 +21,25 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native("chess-pluss", options, Box::new(|_cc| Ok(Box::new(App::new()))))
+}
+
+/// Web entry point: attaches to the `<canvas id="board_canvas">` in index.html.
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use wasm_bindgen::JsCast;
+
+    let web_options = eframe::WebOptions { renderer: eframe::Renderer::Glow, ..Default::default() };
+    wasm_bindgen_futures::spawn_local(async {
+        let canvas = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.get_element_by_id("board_canvas"))
+            .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+            .expect("index.html must contain <canvas id=\"board_canvas\">");
+        eframe::WebRunner::new()
+            .start(canvas, web_options, Box::new(|_cc| Ok(Box::new(App::new()))))
+            .await
+            .expect("failed to start eframe");
+    });
 }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
@@ -38,6 +61,8 @@ struct App {
     message: String,
     use_sprites: bool,
     sprites: SpriteCache,
+    #[cfg(target_arch = "wasm32")]
+    cpu_backend: web_worker::WorkerBackend,
 }
 
 /// Textures for piece art, keyed by army, symbol, colour and pixel size.
@@ -67,10 +92,9 @@ impl App {
     fn new() -> Self {
         let players = [PlayerKind::Human, PlayerKind::Cpu { level: 3 }];
         let rules = engine::variants::standard();
-        let game = Game::new(&rules, players);
-        App {
-            fen_input: game.fen(),
-            game,
+        let mut app = App {
+            fen_input: String::new(),
+            game: Game::new(&rules, players),
             variant: VariantChoice::Standard,
             index960: 518,
             players,
@@ -80,15 +104,28 @@ impl App {
             message: String::new(),
             use_sprites: true,
             sprites: SpriteCache::default(),
-        }
+            #[cfg(target_arch = "wasm32")]
+            cpu_backend: web_worker::WorkerBackend::default(),
+        };
+        app.game = app.prepare(Game::new(&rules, players));
+        app.fen_input = app.game.fen();
+        app
+    }
+
+    /// Platform setup for every new game (in the browser: run the CPU in a Web Worker).
+    #[allow(unused_mut)]
+    fn prepare(&self, mut game: Game) -> Game {
+        #[cfg(target_arch = "wasm32")]
+        game.set_cpu_backend(Box::new(self.cpu_backend.clone()));
+        game
     }
 
     fn make_rules(&mut self) -> Arc<Ruleset> {
         match self.variant {
             VariantChoice::Standard => engine::variants::standard(),
             VariantChoice::Chess960Random => {
-                let nanos = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                let nanos = web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
                     .map_or(0, |d| d.subsec_nanos());
                 self.index960 = (nanos % 960) as u16;
                 engine::variants::chess960(self.index960)
@@ -99,7 +136,7 @@ impl App {
 
     fn new_game(&mut self) {
         let rules = self.make_rules();
-        self.game = Game::new(&rules, self.players);
+        self.game = self.prepare(Game::new(&rules, self.players));
         self.after_reset();
     }
 
@@ -107,7 +144,7 @@ impl App {
         let rules = Arc::clone(self.game.rules());
         match Game::from_fen(&rules, self.fen_input.trim(), self.players) {
             Ok(g) => {
-                self.game = g;
+                self.game = self.prepare(g);
                 self.after_reset();
             }
             Err(e) => self.message = format!("FEN error: {e}"),
@@ -137,6 +174,7 @@ impl App {
                         );
                     }
                 }
+                GameEvent::CpuError(e) => self.message = format!("CPU error: {e}"),
                 GameEvent::CpuThinking(_) | GameEvent::GameOver(_) => {}
             }
         }

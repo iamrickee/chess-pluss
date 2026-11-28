@@ -32,3 +32,6 @@ desktop.ini
 
 # Logs
 *.log
+
+# trunk web build output
+dist/

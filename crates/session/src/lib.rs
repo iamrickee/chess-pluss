@@ -5,15 +5,16 @@
 //! 1. Render from [`Game::view`] (a plain snapshot of the board).
 //! 2. Ask for [`Game::legal_moves_from`] / [`Game::moves_between`] to handle input.
 //! 3. Submit human moves with [`Game::play`].
-//! 4. Call [`Game::update`] regularly (every frame or tick); it runs CPU players on a
-//!    background thread and returns [`GameEvent`]s describing what happened.
+//! 4. Call [`Game::update`] regularly (every frame or tick); it runs CPU players through a
+//!    pluggable [`cpu::CpuBackend`] (thread, Web Worker, ...) and returns [`GameEvent`]s describing what happened.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+pub mod cpu;
+
 use std::sync::Arc;
 use std::time::Duration;
 
-use engine::search::{self, SearchLimits, SearchResult};
+use cpu::{CpuBackend, CpuPoll, CpuTask, SearchRequest};
+use engine::search::SearchLimits;
 use engine::{Color, GameOutcome, Move, MoveFlag, PieceKind, Position, Ruleset, Sq};
 
 pub use engine;
@@ -64,6 +65,8 @@ pub struct MoveRecord {
 pub enum GameEvent {
     MovePlayed(MoveRecord),
     CpuThinking(Color),
+    /// The CPU backend failed; CPU play is paused until resumed.
+    CpuError(String),
     GameOver(GameOutcome),
 }
 
@@ -100,8 +103,7 @@ pub struct PieceView {
 }
 
 struct CpuJob {
-    rx: Receiver<SearchResult>,
-    stop: Arc<AtomicBool>,
+    task: Box<dyn CpuTask>,
     /// Position ply when the job started; stale results are discarded.
     ply: usize,
 }
@@ -115,6 +117,9 @@ pub struct Game {
     cpu: Option<CpuJob>,
     paused: bool,
     seed: u64,
+    start_fen: String,
+    backend: Box<dyn CpuBackend>,
+    next_job_id: u64,
 }
 
 impl Game {
@@ -127,9 +132,10 @@ impl Game {
     }
 
     pub fn from_position(pos: Position, players: [PlayerKind; 2]) -> Self {
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let seed = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos() as u64);
+        let pos_fen = pos.to_fen();
         let mut g = Game {
             pos,
             players,
@@ -139,6 +145,9 @@ impl Game {
             cpu: None,
             paused: false,
             seed,
+            start_fen: pos_fen,
+            backend: cpu::default_backend(),
+            next_job_id: 0,
         };
         g.refresh();
         g
@@ -263,6 +272,12 @@ impl Game {
         self.cancel_cpu();
     }
 
+    /// Replaces where CPU searches run (e.g. a Web Worker backend in the browser).
+    pub fn set_cpu_backend(&mut self, backend: Box<dyn CpuBackend>) {
+        self.cancel_cpu();
+        self.backend = backend;
+    }
+
     /// Pauses CPU players (useful for CPU-vs-CPU or setting up positions).
     pub fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
@@ -288,9 +303,10 @@ impl Game {
     /// Drive the game. Call regularly; never blocks.
     pub fn update(&mut self) -> Vec<GameEvent> {
         let mut events = Vec::new();
-        if let Some(job) = &self.cpu {
-            match job.rx.try_recv() {
-                Ok(res) => {
+        if let Some(job) = &mut self.cpu {
+            match job.task.poll() {
+                CpuPoll::Pending => {}
+                CpuPoll::Done(res) => {
                     let job = self.cpu.take().unwrap();
                     if job.ply == self.pos.ply()
                         && let Some(m) = res.best_move
@@ -300,8 +316,11 @@ impl Game {
                         events.extend(self.apply(m, Some(info)));
                     }
                 }
-                Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) => self.cpu = None,
+                CpuPoll::Failed(err) => {
+                    self.cpu = None;
+                    self.paused = true; // don't retry in a tight loop
+                    events.push(GameEvent::CpuError(err));
+                }
             }
         }
         if self.cpu.is_none()
@@ -346,22 +365,22 @@ impl Game {
     }
 
     fn start_cpu(&mut self, level: u8) {
-        let (tx, rx) = mpsc::channel();
-        let stop = Arc::new(AtomicBool::new(false));
-        let pos = self.pos.clone();
         self.seed = self.seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let limits = cpu_limits(level, self.seed);
-        let stop_flag = Arc::clone(&stop);
-        std::thread::spawn(move || {
-            let res = search::search(&pos, &limits, &stop_flag);
-            let _ = tx.send(res);
-        });
-        self.cpu = Some(CpuJob { rx, stop, ply: self.pos.ply() });
+        self.next_job_id += 1;
+        let request = SearchRequest {
+            id: self.next_job_id,
+            spec: self.pos.rules().spec.clone(),
+            start_fen: self.start_fen.clone(),
+            moves: self.log.iter().map(|r| r.uci.clone()).collect(),
+            limits: cpu_limits(level, self.seed),
+        };
+        let task = self.backend.start(&self.pos, request);
+        self.cpu = Some(CpuJob { task, ply: self.pos.ply() });
     }
 
     fn cancel_cpu(&mut self) {
-        if let Some(job) = self.cpu.take() {
-            job.stop.store(true, Ordering::Relaxed);
+        if let Some(mut job) = self.cpu.take() {
+            job.task.cancel();
         }
     }
 }
@@ -374,7 +393,10 @@ impl Drop for Game {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicBool;
+
     use super::*;
+    use engine::search;
     use engine::variants;
 
     #[test]
@@ -411,5 +433,43 @@ mod tests {
         assert_eq!(g.side_to_move(), Color::Black);
         g.undo();
         assert_eq!(g.fen(), variants::STANDARD_FEN);
+    }
+}
+
+#[cfg(test)]
+mod backend_tests {
+    use super::*;
+    use crate::cpu::{InlineBackend, SearchReply};
+    use engine::variants;
+
+    #[test]
+    fn request_roundtrips_through_json_and_runs() {
+        let rules = variants::chess960(100);
+        let mut g = Game::new(&rules, [PlayerKind::Human, PlayerKind::Human]);
+        let first = g.legal_moves()[0];
+        g.play(first).unwrap();
+        let req = SearchRequest {
+            id: 7,
+            spec: rules.spec.clone(),
+            start_fen: rules.spec.start_fen.clone(),
+            moves: g.log().iter().map(|r| r.uci.clone()).collect(),
+            limits: cpu_limits(2, 1),
+        };
+        let req = SearchRequest::from_json(&req.to_json()).unwrap();
+        assert_eq!(req.position().unwrap().to_fen(), g.fen());
+        let reply = SearchReply::from_json(&req.run().to_json()).unwrap();
+        assert_eq!(reply.id, 7);
+        let best = reply.result.unwrap().best_move.unwrap();
+        assert!(g.legal_moves().contains(&best));
+    }
+
+    #[test]
+    fn inline_backend_plays() {
+        let rules = variants::standard();
+        let mut g = Game::new(&rules, [PlayerKind::Cpu { level: 1 }, PlayerKind::Human]);
+        g.set_cpu_backend(Box::new(InlineBackend));
+        g.update(); // starts (and, inline, finishes) the search
+        g.update(); // collects the result
+        assert_eq!(g.log().len(), 1);
     }
 }

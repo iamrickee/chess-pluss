@@ -15,6 +15,7 @@ use crate::types::*;
 /// Offsets are `(dx, dy)` from the owner's point of view: positive `dy` is
 /// "forward" (towards the enemy). They are flipped automatically for Black.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Movement {
     /// Jump directly to each offset (king, knight, pawn step).
     Leap(Vec<(i8, i8)>),
@@ -28,6 +29,7 @@ pub enum Movement {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MoveMode {
     Both,
     MoveOnly,
@@ -35,6 +37,7 @@ pub enum MoveMode {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Condition {
     Always,
     /// Only when the piece stands on this rank, counted from its owner's back rank (0).
@@ -42,6 +45,7 @@ pub enum Condition {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MoveRule {
     pub movement: Movement,
     pub mode: MoveMode,
@@ -51,6 +55,7 @@ pub struct MoveRule {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CastleRole {
     None,
     King,
@@ -58,6 +63,7 @@ pub enum CastleRole {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Promotion {
     /// Rank (relative to owner) that triggers promotion; `None` = last rank.
     pub rank: Option<u8>,
@@ -66,6 +72,7 @@ pub struct Promotion {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum WinCondition {
     /// Win by leaving the opponent's royal piece(s) attacked with no legal move.
     Checkmate,
@@ -76,6 +83,7 @@ pub enum WinCondition {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PieceDef {
     pub name: String,
     /// Uppercase letter used in FEN / notation (unique within its army).
@@ -200,6 +208,7 @@ pub fn all_directions() -> Vec<(i8, i8)> {
 
 /// A "class": a self-contained set of piece types plus how it wins.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Army {
     pub name: String,
     pub pieces: Vec<PieceDef>,
@@ -207,6 +216,7 @@ pub struct Army {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DrawRules {
     pub fifty_move: bool,
     pub repetition: bool,
@@ -222,6 +232,7 @@ impl DrawRules {
 
 /// Plain-data description of a game. Turn it into a [`Ruleset`] with [`Ruleset::new`].
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RulesetSpec {
     pub name: String,
     pub width: u8,

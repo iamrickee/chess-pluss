@@ -44,6 +44,20 @@ cargo test --workspace
 cargo test --release -p engine -- --ignored
 ```
 
+### In the browser
+
+The same app runs on the web via WebAssembly, with the CPU in a Web Worker so the page stays
+responsive.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install --locked trunk
+
+# from the repo root
+trunk serve --release      # then open http://127.0.0.1:8080
+trunk build --release      # static site in dist/, host anywhere
+```
+
 On the test board, click a piece and then its destination. Each side can be human or CPU (levels
 1–6). The board also supports undo, flipping, pausing the CPU, and loading a FEN.
 
@@ -54,9 +68,14 @@ assets/pieces/  SVG piece templates, one folder per army.
 crates/
 ├── engine/    Rules, board, move generation, search, evaluation, perft. No dependencies.
 ├── session/   Frontend-agnostic game controller: players, CPU threads, undo, events.
-├── sprites/   Piece art: SVG templates + per-army palettes, rasterised on demand or exported to PNG.
-└── gui-egui/  Minimal 2D test frontend (egui / eframe).
+├── sprites/     Piece art: SVG templates + per-army palettes, rasterised on demand or exported to PNG.
+├── gui-egui/    Minimal 2D test frontend (egui / eframe), native and web.
+└── cpu-worker/  Web Worker that runs CPU searches in the browser.
 ```
+
+CPU searches go through a pluggable `CpuBackend`: a native thread on desktop, a Web Worker in the
+browser. Jobs are plain serialisable data (`SearchRequest`: ruleset spec + start FEN + moves), so
+the same mechanism can later run searches on a server.
 
 Frontends only talk to `session::Game`:
 

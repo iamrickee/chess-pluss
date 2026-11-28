@@ -2,7 +2,10 @@
 //! quiescence, check extension, killer moves. Nothing here is chess-specific.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+// `web_time::Instant` is `std::time::Instant` on native and `performance.now()` in browsers.
+use web_time::Instant;
 
 use crate::eval::evaluate;
 use crate::position::Position;
@@ -17,6 +20,7 @@ const MAX_PLY: usize = 64;
 const TT_SIZE: usize = 1 << 18;
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SearchLimits {
     pub max_depth: u8,
     pub time_limit: Option<Duration>,
@@ -32,6 +36,7 @@ impl Default for SearchLimits {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SearchResult {
     pub best_move: Option<Move>,
     /// Centipawns from the side to move's view; |score| > MATE - 1000 means forced mate.

@@ -23,6 +23,7 @@ impl SqSet {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EpInfo {
     /// Square a capturing piece lands on.
     pub target: Sq,
@@ -31,11 +32,13 @@ pub struct EpInfo {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum WinReason {
     Checkmate,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DrawReason {
     Stalemate,
     FiftyMove,
@@ -44,6 +47,7 @@ pub enum DrawReason {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GameOutcome {
     Win { winner: Color, reason: WinReason },
     Draw(DrawReason),

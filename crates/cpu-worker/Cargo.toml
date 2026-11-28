@@ -1,0 +1,18 @@
+[package]
+name = "cpu-worker"
+description = "Web Worker that runs chess-pluss CPU searches off the browser's main thread"
+publish = false
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "worker"
+path = "src/main.rs"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+session = { path = "../session" }
+console_error_panic_hook = "0.1.7"
+js-sys = "0.3.107"
+wasm-bindgen = "0.2.130"
+web-sys = { version = "0.3.107", features = ["DedicatedWorkerGlobalScope", "MessageEvent"] }

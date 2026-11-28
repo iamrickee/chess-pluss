@@ -7,4 +7,4 @@ authors.workspace = true
 
 [dependencies]
 engine = { path = "../engine" }
-resvg = "0.50.0"
+resvg = { version = "0.50.0", default-features = false }

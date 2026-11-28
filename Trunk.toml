@@ -1,0 +1,13 @@
+# trunk config for the web build. Run `trunk serve` / `trunk build` from the repo root.
+
+[build]
+target = "crates/gui-egui/index.html"
+dist = "dist"
+
+[watch]
+# Rebuild when any crate or the piece art changes.
+watch = ["crates", "assets", "Cargo.toml"]
+ignore = ["dist"]
+
+[serve]
+port = 8080

@@ -1,0 +1,412 @@
+//! Frontend-agnostic game controller.
+//!
+//! Any frontend (2D, 3D, mobile via FFI, network server) drives a game the same way:
+//!
+//! 1. Render from [`Game::view`] (a plain snapshot of the board).
+//! 2. Ask for [`Game::legal_moves_from`] / [`Game::moves_between`] to handle input.
+//! 3. Submit human moves with [`Game::play`].
+//! 4. Call [`Game::update`] regularly (every frame or tick); it runs CPU players on a
+//!    background thread and returns [`GameEvent`]s describing what happened.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
+use std::time::Duration;
+
+use engine::search::{self, SearchLimits, SearchResult};
+use engine::{Color, GameOutcome, Move, MoveFlag, PieceKind, Position, Ruleset, Sq};
+
+pub use engine;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum PlayerKind {
+    Human,
+    /// Difficulty 1 (random-ish) ..= [`MAX_LEVEL`] (strongest).
+    Cpu { level: u8 },
+}
+
+pub const MAX_LEVEL: u8 = 6;
+
+/// Search settings for each difficulty level.
+pub fn cpu_limits(level: u8, seed: u64) -> SearchLimits {
+    let (max_depth, time_ms, root_noise) = match level {
+        0 | 1 => (1, None, 200),
+        2 => (2, None, 80),
+        3 => (3, Some(1000), 30),
+        4 => (4, Some(1500), 10),
+        5 => (6, Some(2500), 0),
+        _ => (64, Some(4000), 0),
+    };
+    SearchLimits { max_depth, time_limit: time_ms.map(Duration::from_millis), root_noise, seed }
+}
+
+#[derive(Clone, Debug)]
+pub struct CpuInfo {
+    pub depth: u8,
+    pub score: i32,
+    pub nodes: u64,
+    pub elapsed: Duration,
+}
+
+#[derive(Clone, Debug)]
+pub struct MoveRecord {
+    pub mv: Move,
+    pub color: Color,
+    /// Human-readable notation, e.g. `Ng1-f3`.
+    pub notation: String,
+    /// UCI-style coordinates, e.g. `g1f3` (good for networking / logs).
+    pub uci: String,
+    /// Present when the move was chosen by a CPU player.
+    pub cpu: Option<CpuInfo>,
+}
+
+#[derive(Clone, Debug)]
+pub enum GameEvent {
+    MovePlayed(MoveRecord),
+    CpuThinking(Color),
+    GameOver(GameOutcome),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MoveError {
+    GameOver,
+    NotYourTurn,
+    Illegal,
+}
+
+/// Everything a renderer needs to draw the board. Square index = `rank * width + file`,
+/// rank 0 being White's back rank.
+#[derive(Clone, Debug)]
+pub struct BoardView {
+    pub width: u8,
+    pub height: u8,
+    pub squares: Vec<Option<PieceView>>,
+    pub side_to_move: Color,
+    pub last_move: Option<Move>,
+    /// Royal pieces currently in check.
+    pub checked: Vec<Sq>,
+    pub outcome: Option<GameOutcome>,
+}
+
+#[derive(Clone, Debug)]
+pub struct PieceView {
+    pub kind: PieceKind,
+    pub color: Color,
+    pub symbol: char,
+    pub name: String,
+    pub royal: bool,
+}
+
+struct CpuJob {
+    rx: Receiver<SearchResult>,
+    stop: Arc<AtomicBool>,
+    /// Position ply when the job started; stale results are discarded.
+    ply: usize,
+}
+
+pub struct Game {
+    pos: Position,
+    players: [PlayerKind; 2],
+    log: Vec<MoveRecord>,
+    legal: Vec<Move>,
+    outcome: Option<GameOutcome>,
+    cpu: Option<CpuJob>,
+    paused: bool,
+    seed: u64,
+}
+
+impl Game {
+    pub fn new(rules: &Arc<Ruleset>, players: [PlayerKind; 2]) -> Self {
+        Self::from_position(rules.start_position(), players)
+    }
+
+    pub fn from_fen(rules: &Arc<Ruleset>, fen: &str, players: [PlayerKind; 2]) -> Result<Self, String> {
+        Ok(Self::from_position(Position::from_fen(Arc::clone(rules), fen)?, players))
+    }
+
+    pub fn from_position(pos: Position, players: [PlayerKind; 2]) -> Self {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos() as u64);
+        let mut g = Game {
+            pos,
+            players,
+            log: Vec::new(),
+            legal: Vec::new(),
+            outcome: None,
+            cpu: None,
+            paused: false,
+            seed,
+        };
+        g.refresh();
+        g
+    }
+
+    // ---------------------------------------------------------------- queries
+
+    pub fn position(&self) -> &Position {
+        &self.pos
+    }
+    pub fn rules(&self) -> &Arc<Ruleset> {
+        self.pos.rules()
+    }
+    pub fn fen(&self) -> String {
+        self.pos.to_fen()
+    }
+    pub fn players(&self) -> [PlayerKind; 2] {
+        self.players
+    }
+    pub fn outcome(&self) -> Option<GameOutcome> {
+        self.outcome
+    }
+    pub fn log(&self) -> &[MoveRecord] {
+        &self.log
+    }
+    pub fn side_to_move(&self) -> Color {
+        self.pos.side_to_move()
+    }
+    pub fn is_human_turn(&self) -> bool {
+        self.outcome.is_none() && self.players[self.side_to_move().index()] == PlayerKind::Human
+    }
+    pub fn cpu_thinking(&self) -> bool {
+        self.cpu.is_some()
+    }
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+    pub fn legal_moves(&self) -> &[Move] {
+        &self.legal
+    }
+
+    pub fn legal_moves_from(&self, from: Sq) -> Vec<Move> {
+        self.legal.iter().copied().filter(|m| m.from == from).collect()
+    }
+
+    /// Resolves a "pick up on `from`, drop on `to`" gesture to candidate moves.
+    /// Several results means a choice is needed (promotion). Castling can be entered
+    /// by dropping the king on the castling rook, or on its destination square.
+    pub fn moves_between(&self, from: Sq, to: Sq) -> Vec<Move> {
+        let from_moves = self.legal_moves_from(from);
+        let castle_onto_rook: Vec<Move> = from_moves
+            .iter()
+            .copied()
+            .filter(|m| matches!(m.flag, MoveFlag::Castle { rook_from } if rook_from == to))
+            .collect();
+        if !castle_onto_rook.is_empty() {
+            return castle_onto_rook;
+        }
+        let direct: Vec<Move> = from_moves
+            .iter()
+            .copied()
+            .filter(|m| m.to == to && !matches!(m.flag, MoveFlag::Castle { .. }))
+            .collect();
+        if !direct.is_empty() {
+            return direct;
+        }
+        from_moves.into_iter().filter(|m| m.to == to).collect()
+    }
+
+    pub fn move_name(&self, m: Move) -> String {
+        self.pos.move_name(m)
+    }
+
+    pub fn view(&self) -> BoardView {
+        let r = self.pos.rules();
+        let squares = (0..r.num_squares() as Sq)
+            .map(|sq| {
+                self.pos.piece_at(sq).map(|p| {
+                    let def = &r.piece(p.kind).def;
+                    PieceView {
+                        kind: p.kind,
+                        color: p.color,
+                        symbol: def.symbol,
+                        name: def.name.clone(),
+                        royal: def.royal,
+                    }
+                })
+            })
+            .collect();
+        let us = self.pos.side_to_move();
+        let checked = if self.pos.in_check(us) { self.pos.royal_squares(us) } else { Vec::new() };
+        BoardView {
+            width: r.width(),
+            height: r.height(),
+            squares,
+            side_to_move: us,
+            last_move: self.pos.last_move(),
+            checked,
+            outcome: self.outcome,
+        }
+    }
+
+    // ---------------------------------------------------------------- commands
+
+    /// Submit a move for a human player.
+    pub fn play(&mut self, m: Move) -> Result<Vec<GameEvent>, MoveError> {
+        if self.outcome.is_some() {
+            return Err(MoveError::GameOver);
+        }
+        if !self.is_human_turn() {
+            return Err(MoveError::NotYourTurn);
+        }
+        if !self.legal.contains(&m) {
+            return Err(MoveError::Illegal);
+        }
+        Ok(self.apply(m, None))
+    }
+
+    pub fn set_player(&mut self, color: Color, kind: PlayerKind) {
+        self.players[color.index()] = kind;
+        self.cancel_cpu();
+    }
+
+    /// Pauses CPU players (useful for CPU-vs-CPU or setting up positions).
+    pub fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+        if paused {
+            self.cancel_cpu();
+        }
+    }
+
+    /// Takes back moves until it is a human's turn again (or one move if nobody is human).
+    pub fn undo(&mut self) {
+        self.cancel_cpu();
+        if self.log.is_empty() {
+            return;
+        }
+        self.pop();
+        let any_human = self.players.contains(&PlayerKind::Human);
+        while any_human && !self.log.is_empty() && self.players[self.side_to_move().index()] != PlayerKind::Human {
+            self.pop();
+        }
+        self.refresh();
+    }
+
+    /// Drive the game. Call regularly; never blocks.
+    pub fn update(&mut self) -> Vec<GameEvent> {
+        let mut events = Vec::new();
+        if let Some(job) = &self.cpu {
+            match job.rx.try_recv() {
+                Ok(res) => {
+                    let job = self.cpu.take().unwrap();
+                    if job.ply == self.pos.ply()
+                        && let Some(m) = res.best_move
+                        && self.legal.contains(&m)
+                    {
+                        let info = CpuInfo { depth: res.depth, score: res.score, nodes: res.nodes, elapsed: res.elapsed };
+                        events.extend(self.apply(m, Some(info)));
+                    }
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => self.cpu = None,
+            }
+        }
+        if self.cpu.is_none()
+            && self.outcome.is_none()
+            && !self.paused
+            && let PlayerKind::Cpu { level } = self.players[self.side_to_move().index()]
+        {
+            self.start_cpu(level);
+            events.push(GameEvent::CpuThinking(self.side_to_move()));
+        }
+        events
+    }
+
+    // ---------------------------------------------------------------- internals
+
+    fn apply(&mut self, m: Move, cpu: Option<CpuInfo>) -> Vec<GameEvent> {
+        let record = MoveRecord {
+            mv: m,
+            color: self.pos.side_to_move(),
+            notation: self.pos.move_name(m),
+            uci: self.pos.move_uci(m),
+            cpu,
+        };
+        self.pos.make_move(m);
+        self.log.push(record.clone());
+        self.refresh();
+        let mut events = vec![GameEvent::MovePlayed(record)];
+        if let Some(o) = self.outcome {
+            events.push(GameEvent::GameOver(o));
+        }
+        events
+    }
+
+    fn pop(&mut self) {
+        self.pos.unmake_move();
+        self.log.pop();
+    }
+
+    fn refresh(&mut self) {
+        self.legal = self.pos.legal_moves();
+        self.outcome = self.pos.outcome();
+    }
+
+    fn start_cpu(&mut self, level: u8) {
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let pos = self.pos.clone();
+        self.seed = self.seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let limits = cpu_limits(level, self.seed);
+        let stop_flag = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            let res = search::search(&pos, &limits, &stop_flag);
+            let _ = tx.send(res);
+        });
+        self.cpu = Some(CpuJob { rx, stop, ply: self.pos.ply() });
+    }
+
+    fn cancel_cpu(&mut self) {
+        if let Some(job) = self.cpu.take() {
+            job.stop.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        self.cancel_cpu();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::variants;
+
+    #[test]
+    fn cpu_vs_cpu_plays_moves() {
+        let rules = variants::standard();
+        let mut g = Game::new(&rules, [PlayerKind::Cpu { level: 2 }, PlayerKind::Cpu { level: 2 }]);
+        let start = std::time::Instant::now();
+        while g.log().len() < 6 && start.elapsed() < Duration::from_secs(30) {
+            g.update();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(g.log().len() >= 6);
+    }
+
+    #[test]
+    fn finds_mate_in_one() {
+        let rules = variants::standard();
+        // Back-rank mate: Ra8#.
+        let pos = Position::from_fen(Arc::clone(&rules), "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1").unwrap();
+        let stop = AtomicBool::new(false);
+        let res = search::search(&pos, &cpu_limits(4, 1), &stop);
+        assert_eq!(pos.move_uci(res.best_move.unwrap()), "a1a8");
+        assert!(search::is_mate_score(res.score));
+    }
+
+    #[test]
+    fn human_move_and_undo() {
+        let rules = variants::standard();
+        let mut g = Game::new(&rules, [PlayerKind::Human, PlayerKind::Human]);
+        let r = g.rules().clone();
+        let mv = g.moves_between(r.parse_square("e2").unwrap(), r.parse_square("e4").unwrap());
+        assert_eq!(mv.len(), 1);
+        g.play(mv[0]).unwrap();
+        assert_eq!(g.side_to_move(), Color::Black);
+        g.undo();
+        assert_eq!(g.fen(), variants::STANDARD_FEN);
+    }
+}

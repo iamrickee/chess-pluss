@@ -1,0 +1,9 @@
+[package]
+name = "session"
+description = "Frontend-agnostic game controller for the chess-pluss engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+engine = { path = "../engine" }

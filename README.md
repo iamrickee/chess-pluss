@@ -1,0 +1,114 @@
+# chess-pluss
+
+A variant-agnostic chess engine in Rust. Pieces, armies and rules are **data**, not code, so the same
+search engine can play standard chess, Chess960, or games with invented pieces where two completely
+different armies face each other.
+
+> **Status:** early development. Standard chess and Chess960 are complete and verified; custom armies
+> are next.
+
+## Why
+
+Most chess engines are tuned to one game. chess-pluss is built around a different goal: asymmetric
+"classes." Each side brings its own army, with pieces that move their own way and, eventually, their
+own win conditions. The search (alpha-beta, transposition table, quiescence) never needs to know
+which game it is playing.
+
+## Features
+
+- **Data-driven pieces.** Every piece is built from movement primitives: leaps, rides with optional
+  min/max distance, move-only or capture-only modes, and rank conditions. The standard chess army
+  contains no special-case code; even pawns and castling are expressed as data.
+- **Asymmetric armies.** White and Black each have their own piece set, resolved from FEN by letter
+  case. Boards can be any size up to 16×16.
+- **Chess960 castling, generalised** to any board width (standard castling is just one case).
+- **Verified move generation.** Matches published [perft](https://www.chessprogramming.org/Perft)
+  counts exactly across the standard and Chess960 test suites.
+- **Generic search:** iterative deepening, alpha-beta, transposition table, quiescence search, check
+  extensions, killer moves, and CPU difficulty levels 1–6.
+- **Frontend-agnostic.** The engine has zero dependencies. A small session layer exposes a
+  `view / play / update` API that any frontend can drive: 2D, 3D, mobile, web or a network server.
+
+## Quick start
+
+Requires a recent stable Rust toolchain (edition 2024).
+
+```sh
+# Play on the 2D test board
+cargo run -p gui-egui --release
+
+# Run the test suite
+cargo test --workspace
+
+# Deep perft verification (~21M nodes, a couple of seconds in release)
+cargo test --release -p engine -- --ignored
+```
+
+On the test board, click a piece and then its destination. Each side can be human or CPU (levels
+1–6). The board also supports undo, flipping, pausing the CPU, and loading a FEN.
+
+## Architecture
+
+```
+crates/
+├── engine/    Rules, board, move generation, search, evaluation, perft. No dependencies.
+├── session/   Frontend-agnostic game controller: players, CPU threads, undo, events.
+└── gui-egui/  Minimal 2D test frontend (egui / eframe).
+```
+
+Frontends only talk to `session::Game`:
+
+```rust
+let rules = engine::variants::standard();
+let mut game = Game::new(&rules, [PlayerKind::Human, PlayerKind::Cpu { level: 4 }]);
+
+let view = game.view();                  // snapshot of the board to render
+let moves = game.moves_between(from, to); // resolve a click or drag to legal moves
+game.play(moves[0])?;                    // submit a human move
+for event in game.update() { /* ... */ } // call every frame; never blocks
+```
+
+Because the core crates are plain Rust with no UI or platform code, they can be wrapped for other
+targets: a C ABI `cdylib` for Unity or desktop, a static library for iOS, a shared library for
+Android, or WebAssembly.
+
+## Defining pieces
+
+Pieces are built with a small builder API. Here is the standard knight, plus an invented piece:
+
+```rust
+use engine::rules::*;
+use MoveMode::*;
+
+// Jumps in an L-shape.
+let knight = PieceDef::new("Knight", 'N', 320).leaper(symmetric(1, 2), Both);
+
+// Invented: slides up to 3 squares orthogonally, and captures only by jumping diagonally.
+let lancer = PieceDef::new("Lancer", 'L', 400)
+    .limited_rider(orthogonal(), 3, MoveOnly)
+    .leaper(diagonal(), CaptureOnly);
+```
+
+An `Army` groups pieces with its win conditions. A `RulesetSpec` puts two armies on a board with a
+starting FEN and rule options (royal-check legality, draw rules).
+
+## Roadmap
+
+- [x] Generic, data-driven move generation (perft-verified)
+- [x] Standard chess and Chess960
+- [x] Alpha-beta search with CPU difficulty levels
+- [x] Frontend-agnostic session layer and 2D test GUI
+- [ ] First custom army / class
+- [ ] Alternative win conditions (reach a zone, capture all, ...)
+- [ ] Auto-estimated piece values and self-play tuning per matchup
+- [ ] Armies defined in config files (no recompile)
+- [ ] FFI layer for Unity / mobile
+- [ ] Online multiplayer
+
+## License
+
+Copyright © 2026 Ricky Goldman. All rights reserved.
+
+The source is public so it can be read and reviewed, but no license is granted to copy, modify,
+distribute or use it in other projects. If you're interested in using any of it, please get in
+touch through GitHub.

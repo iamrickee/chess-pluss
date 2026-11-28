@@ -1,0 +1,34 @@
+# Rust build output
+/target/
+**/*.rs.bk
+
+# Cargo.lock is intentionally committed (this workspace ships a binary).
+
+# Profiling / debugging artifacts
+*.pdb
+flamegraph.svg
+perf.data*
+*.profraw
+*.profdata
+
+# Editors / IDEs
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local environment & secrets
+.env
+.env.*
+*.local
+.claude/settings.local.json
+
+# Logs
+*.log

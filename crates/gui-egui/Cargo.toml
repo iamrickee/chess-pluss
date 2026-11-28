@@ -1,0 +1,16 @@
+[package]
+name = "gui-egui"
+description = "2D test frontend for chess-pluss"
+publish = false
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "chess-pluss"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.37.0"
+engine = { path = "../engine" }
+session = { path = "../session" }

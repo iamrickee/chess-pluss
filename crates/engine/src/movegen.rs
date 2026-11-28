@@ -144,17 +144,26 @@ impl Position {
                 } else if info.def.captures_ep
                     && let Some(ep) = self.ep
                     && ep.target == to
-                    && self.board[ep.victim as usize].is_some_and(|v| v.color != us)
+                    && self.board[ep.victim as usize].is_some_and(|v| {
+                        v.color != us && !info.def.cannot_capture.contains(&self.rules.piece(v.kind).def.symbol)
+                    })
                 {
                     out.push(Move::new(from, to, MoveFlag::EnPassant));
                 }
             }
             Some(target) => {
                 if target.color != us && mode != MoveMode::MoveOnly {
-                    if self.rules.piece(target.kind).demote_to.is_some() {
+                    let tinfo = self.rules.piece(target.kind);
+                    if info.def.cannot_capture.contains(&tinfo.def.symbol) {
+                        return;
+                    }
+                    if tinfo.demote_to.is_some() {
                         // Armour: the target is demoted instead of captured and the
-                        // attacker stops on the square before contact.
+                        // attacker stops on the square before contact. (Armour beats
+                        // conversion.)
                         out.push(Move::new(from, to, MoveFlag::Strike { bounce: before }));
+                    } else if info.def.converts.is_some() && tinfo.counterpart.is_some() && !tinfo.def.royal {
+                        out.push(Move::new(from, to, MoveFlag::Convert));
                     } else {
                         self.push_with_promotions(from, to, info, out);
                     }

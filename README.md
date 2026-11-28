@@ -139,7 +139,8 @@ Pieces without art fall back to a lettered token, so new pieces are playable bef
 - [x] First custom army: **Angelic** (sliders pass one blocker if they can land behind it; range 6)
 - [x] **Robotic** (straight-line sliders that wrap around the board edges; diagonal knights)
 - [x] **Geologic** (short-range armoured golems: hits demote pieces to pawns and bounce the attacker back)
-- [ ] Demonic, Undead armies
+- [x] **Undead** (vampire pawns: capturing a piece transforms the pawn into it; pawns can't take pawns or promote)
+- [ ] Demonic army
 - [ ] CPU-vs-CPU tournaments for balancing
 - [ ] Alternative win conditions (reach a zone, capture all, ...)
 - [ ] Auto-estimated piece values and self-play tuning per matchup

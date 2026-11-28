@@ -65,6 +65,10 @@ pub enum MoveFlag {
     /// Attack on an armoured piece on `to`: it is demoted (not captured) and the
     /// attacker ends on `bounce`, the last square before contact (may equal `from`).
     Strike { bounce: Sq },
+    /// Capture by a converting piece: the target on `to` changes sides (becoming the
+    /// mover's piece with the same symbol). The mover either stays on `from` or transforms into it (leaving `from`)
+    /// (see [`crate::rules::Conversion`]).
+    Convert,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]

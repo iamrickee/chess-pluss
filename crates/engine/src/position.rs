@@ -404,6 +404,22 @@ impl Position {
                 }
                 reset_clock = true;
             }
+            MoveFlag::Convert => {
+                // The target changes sides in place; the converter stays or vanishes.
+                let target = self.board[m.to as usize].expect("convert without a target");
+                let converted = Piece {
+                    kind: self.rules.piece(target.kind).counterpart.expect("convert target has a counterpart"),
+                    color: us,
+                };
+                undo.captured = Some((target, m.to));
+                self.board[m.to as usize] = Some(converted);
+                h ^= z.piece(target, m.to) ^ z.piece(converted, m.to);
+                if self.rules.piece(moved.kind).def.converts == Some(Conversion::Transform) {
+                    self.board[m.from as usize] = None;
+                    h ^= z.piece(moved, m.from);
+                }
+                reset_clock = true;
+            }
             _ => {
                 self.board[m.from as usize] = None;
                 h ^= z.piece(moved, m.from);
@@ -469,6 +485,12 @@ impl Position {
                     self.board[sq as usize] = Some(c);
                 }
             }
+            MoveFlag::Convert => {
+                self.board[m.from as usize] = Some(u.moved);
+                if let Some((c, sq)) = u.captured {
+                    self.board[sq as usize] = Some(c);
+                }
+            }
             _ => {
                 self.board[m.to as usize] = None;
                 self.board[m.from as usize] = Some(u.moved);
@@ -499,9 +521,14 @@ impl Position {
     pub fn is_attacked(&self, sq: Sq, by: Color) -> bool {
         let r = &*self.rules;
         let fwd = by.forward();
+        let occupant = self.board[sq as usize].map(|p| r.piece(p.kind).def.symbol);
         for &kind in r.kinds_of(by) {
             let target = Some(Piece { kind, color: by });
-            for rule in &r.piece(kind).def.moves {
+            let def = &r.piece(kind).def;
+            if occupant.is_some_and(|s| def.cannot_capture.contains(&s)) {
+                continue;
+            }
+            for rule in &def.moves {
                 if rule.mode == MoveMode::MoveOnly {
                     continue;
                 }
@@ -623,7 +650,7 @@ impl Position {
 
     pub fn is_capture(&self, m: Move) -> bool {
         match m.flag {
-            MoveFlag::EnPassant | MoveFlag::Strike { .. } => true,
+            MoveFlag::EnPassant | MoveFlag::Strike { .. } | MoveFlag::Convert => true,
             MoveFlag::Castle { .. } => false,
             _ => self.board[m.to as usize].is_some(),
         }
@@ -639,7 +666,7 @@ impl Position {
         let Some(p) = self.board[m.from as usize] else { return "??".into() };
         let def = &r.piece(p.kind).def;
         let mut s = String::new();
-        if def.promotion.is_none() {
+        if def.promotion.is_none() && def.symbol != 'P' {
             s.push(def.symbol);
         }
         s += &r.square_name(m.from);
@@ -652,6 +679,12 @@ impl Position {
         if let MoveFlag::Strike { bounce } = m.flag {
             // Armour hit: show where the attacker ends up.
             s += &format!(" (armour; to {})", r.square_name(bounce));
+        }
+        if m.flag == MoveFlag::Convert {
+            s += match def.converts {
+                Some(Conversion::Transform) => " (transforms)",
+                _ => " (converts)",
+            };
         }
         s
     }

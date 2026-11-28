@@ -17,14 +17,15 @@ pub fn army(name: &str) -> Option<Army> {
         "Angelic" => Some(angelic_army()),
         "Robotic" => Some(robotic_army()),
         "Geologic" => Some(geologic_army()),
-        "Demonic" | "Undead" => Some(placeholder_army(name)),
+        "Undead" => Some(undead_army()),
+        "Demonic" => Some(placeholder_army(name)),
         _ => None,
     }
 }
 
 /// Armies whose special rules are not built yet (they play as [`placeholder_army`]).
 pub fn is_placeholder(name: &str) -> bool {
-    matches!(name, "Demonic" | "Undead")
+    matches!(name, "Demonic")
 }
 
 /// Stand-in for an army whose rules are not built yet, so its art can be previewed
@@ -166,6 +167,40 @@ pub fn geologic_army() -> Army {
             PieceDef::new("Bishop", 'B', 260).limited_rider(diagonal(), 2, Both).armoured('P'),
             PieceDef::new("Knight", 'N', 200).leaper(diagonal(), Both).armoured('P'),
             pawn,
+        ],
+        win_conditions: vec![WinCondition::Checkmate],
+        setup_swaps: Vec::new(),
+    }
+}
+
+/// Undead: a normal roster with limits, plus vampire pawns. Queen, rook and bishop
+/// reach at most 4 squares; the knight and king are normal (the king captures
+/// normally, so checkmate works as usual). Undead pawns cannot capture pawns; when
+/// one captures any other piece it transforms into the undead piece with the same
+/// symbol on that square. Undead pawns never promote (transforming is their way up).
+/// Armour beats conversion. No castling, no en passant.
+pub fn undead_army() -> Army {
+    let undead_pawn = PieceDef::new("Pawn", 'P', 100)
+        .leaper(vec![(0, 1)], MoveOnly)
+        .rule(MoveRule {
+            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: false, wrap: false, wrap_ranks: false },
+            mode: MoveOnly,
+            condition: Condition::OnRank(1),
+            creates_ep: true,
+        })
+        .leaper(vec![(-1, 1), (1, 1)], CaptureOnly)
+        .resets_move_clock()
+        .converts(Conversion::Transform)
+        .cannot_capture(&['P']);
+    Army {
+        name: "Undead".into(),
+        pieces: vec![
+            king(),
+            PieceDef::new("Queen", 'Q', 750).limited_rider(all_directions(), 4, Both),
+            PieceDef::new("Rook", 'R', 420).limited_rider(orthogonal(), 4, Both),
+            PieceDef::new("Bishop", 'B', 280).limited_rider(diagonal(), 4, Both),
+            PieceDef::new("Knight", 'N', 300).leaper(symmetric(1, 2), Both),
+            undead_pawn,
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),

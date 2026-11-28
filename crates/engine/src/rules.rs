@@ -116,6 +116,24 @@ pub struct PieceDef {
     /// the last square before contact.
     #[cfg_attr(feature = "serde", serde(default))]
     pub armour: Option<char>,
+    /// Conversion: enemy pieces this piece captures change sides instead of being
+    /// removed (they become this army's piece with the same symbol, if it has one).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub converts: Option<Conversion>,
+    /// Symbols of enemy pieces this piece may not capture (e.g. undead pawns can't
+    /// take pawns).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub cannot_capture: Vec<char>,
+}
+
+/// What happens to a converting piece after it converts its victim.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Conversion {
+    /// It stays on its own square.
+    StayPut,
+    /// It takes the victim and becomes it: the board shows the victim on its square as this army's piece and the converter gone.
+    Transform,
 }
 
 impl PieceDef {
@@ -131,6 +149,8 @@ impl PieceDef {
             promotion: None,
             resets_move_clock: false,
             armour: None,
+            converts: None,
+            cannot_capture: Vec::new(),
         }
     }
 
@@ -215,6 +235,18 @@ impl PieceDef {
     /// See [`PieceDef::armour`].
     pub fn armoured(mut self, demote_to: char) -> Self {
         self.armour = Some(demote_to.to_ascii_uppercase());
+        self
+    }
+
+    /// See [`PieceDef::converts`].
+    pub fn converts(mut self, mode: Conversion) -> Self {
+        self.converts = Some(mode);
+        self
+    }
+
+    /// See [`PieceDef::cannot_capture`].
+    pub fn cannot_capture(mut self, symbols: &[char]) -> Self {
+        self.cannot_capture = symbols.iter().map(|c| c.to_ascii_uppercase()).collect();
         self
     }
 }
@@ -308,6 +340,9 @@ pub struct KindInfo {
     pub promo_rank: Option<u8>,
     /// Resolved armour: what this piece is demoted to when captured.
     pub demote_to: Option<PieceKind>,
+    /// The piece with the same symbol in the other army (what a converting enemy
+    /// turns this piece into).
+    pub counterpart: Option<PieceKind>,
 }
 
 pub(crate) struct Zobrist {
@@ -362,6 +397,7 @@ impl Ruleset {
                     promotions: Vec::new(),
                     promo_rank: None,
                     demote_to: None,
+                    counterpart: None,
                 });
             }
         }
@@ -394,6 +430,13 @@ impl Ruleset {
                 return Err(format!("armour demotion target {sym} must not itself be armoured"));
             }
             kinds[i].demote_to = Some(k);
+        }
+        // Counterparts across armies (for conversion).
+        for i in 0..kinds.len() {
+            let other = kinds[i].color.opposite();
+            let sym = kinds[i].def.symbol;
+            kinds[i].counterpart =
+                army_kinds[other.index()].iter().copied().find(|&k| kinds[k as usize].def.symbol == sym);
         }
 
         let nsq = spec.width as usize * spec.height as usize;

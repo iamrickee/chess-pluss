@@ -1,10 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <!-- wings (behind the piece) -->
-  <g fill="{{wing}}" stroke="{{stroke}}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M45 46 C36 30 21 21 7 23 C11 29 11 33 9 38 C15 40 15 44 12 48 C18 50 18 54 16 59 C24 60 31 61 45 61 Z"/>
-    <path d="M55 46 C64 30 79 21 93 23 C89 29 89 33 91 38 C85 40 85 44 88 48 C82 50 82 54 84 59 C76 60 69 61 55 61 Z"/>
-    <path d="M42 50 C33 41 24 35 13 32 M42 56 C32 51 24 48 15 46 M58 50 C67 41 76 35 87 32 M58 56 C68 51 76 48 85 46" fill="none" stroke-opacity="0.4"/>
-  </g>
+  <ellipse cx="47" cy="9" rx="12" ry="3.4" fill="none" stroke="{{stroke}}" stroke-width="5.5"/>
+  <ellipse cx="47" cy="9" rx="12" ry="3.4" fill="none" stroke="{{wing}}" stroke-width="2.6"/>
   <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
     <path d="M38 80 C40 66 43 60 46 54 L32 52 C27 51 24 46 25 41 L30 34 L44 21 L49 8 L55 20 C66 26 72 43 68 60 L64 80 Z"/>
     <path d="M57 25 C64 32 67 45 64 58" fill="none" stroke="{{accent}}" stroke-width="3.5"/>

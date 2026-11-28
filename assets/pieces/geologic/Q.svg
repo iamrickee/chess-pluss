@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M38 46 L35 80 H65 L62 46 Z"/>
+    <path d="M36 47 L29 21 L39 32 L41 11 L47 27 L50 3 L53 27 L59 11 L61 32 L71 21 L64 47 Z"/>
+    <path d="M50 34 L54 39 L50 44 L46 39 Z" fill="{{accent}}" stroke-width="2"/>
+    <path d="M45 55 L50 62 L47 70" fill="none" stroke="{{accent}}" stroke-width="2.5"/>
+    <path d="M20 90 L23 81 L36 79 L50 80.5 L64 78.5 L77 81 L80 90 Z"/>
+    <path d="M34 85 L40 83 M58 84 L64 86" stroke="{{accent}}" stroke-width="2"/>
+  </g>
+</svg>

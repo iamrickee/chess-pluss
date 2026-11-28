@@ -42,6 +42,13 @@ const WHITE_STROKE: &str = "#26262a";
 const BLACK_FILL: &str = "#34343c";
 const BLACK_STROKE: &str = "#0e0e10";
 
+/// Every army that has art, in display order (some may not be playable yet).
+pub const STYLED_ARMIES: [&str; 6] = ["Classic", "Angelic", "Robotic", "Geologic", "Demonic", "Undead"];
+
+/// Piece symbols drawn for every army, with display names.
+pub const PIECE_SYMBOLS: [(char, &str); 6] =
+    [('K', "king"), ('Q', "queen"), ('R', "rook"), ('B', "bishop"), ('N', "knight"), ('P', "pawn")];
+
 /// Style for an army, by its `Army::name`. New armies get an entry here.
 pub fn style_for_army(army_name: &str) -> Option<ArmyStyle> {
     match army_name {
@@ -77,6 +84,30 @@ pub fn style_for_army(army_name: &str) -> Option<ArmyStyle> {
                 wing: "#d9b75e",
             },
         }),
+        // Robotic identity: brushed steel vs blue steel, cyan lights, squared shapes.
+        "Robotic" => Some(ArmyStyle {
+            slug: "robotic",
+            white: Palette { fill: "#d3dbe4", stroke: "#1b2836", accent: "#2fc4ef", wing: "none" },
+            black: Palette { fill: "#35557f", stroke: "#0a1422", accent: "#7fe6ff", wing: "none" },
+        }),
+        // Geologic identity: orange sandstone vs brown rock, glowing cracks (golems).
+        "Geologic" => Some(ArmyStyle {
+            slug: "geologic",
+            white: Palette { fill: "#e9a35a", stroke: "#4a2810", accent: "#ffe08a", wing: "none" },
+            black: Palette { fill: "#7a4a2a", stroke: "#24140a", accent: "#ff8a3d", wing: "none" },
+        }),
+        // Demonic identity: pink vs red, plump bodies, outward-curving horns.
+        "Demonic" => Some(ArmyStyle {
+            slug: "demonic",
+            white: Palette { fill: "#f7a9c0", stroke: "#4a0f1c", accent: "#fff1d0", wing: "none" },
+            black: Palette { fill: "#b3202f", stroke: "#22040a", accent: "#ffcf6b", wing: "none" },
+        }),
+        // Undead identity: pale vs dark green, glowing eyes (`wing` = bone/crown colour).
+        "Undead" => Some(ArmyStyle {
+            slug: "undead",
+            white: Palette { fill: "#bcd9a4", stroke: "#1c3015", accent: "#7dff4a", wing: "#e3dcae" },
+            black: Palette { fill: "#3d6b37", stroke: "#0b1709", accent: "#a6ff5c", wing: "#9b9457" },
+        }),
         _ => None,
     }
 }
@@ -94,6 +125,10 @@ pub fn template(slug: &str, symbol: char) -> Option<&'static str> {
     match slug {
         "classic" => army!("classic": 'K', 'Q', 'R', 'B', 'N', 'P'),
         "angelic" => army!("angelic": 'K', 'Q', 'R', 'B', 'N', 'P'),
+        "robotic" => army!("robotic": 'K', 'Q', 'R', 'B', 'N', 'P'),
+        "geologic" => army!("geologic": 'K', 'Q', 'R', 'B', 'N', 'P'),
+        "demonic" => army!("demonic": 'K', 'Q', 'R', 'B', 'N', 'P'),
+        "undead" => army!("undead": 'K', 'Q', 'R', 'B', 'N', 'P'),
         _ => None,
     }
 }
@@ -137,7 +172,7 @@ mod tests {
 
     #[test]
     fn all_army_pieces_render() {
-        for army in engine::variants::ARMY_NAMES {
+        for army in STYLED_ARMIES {
             for sym in ['K', 'Q', 'R', 'B', 'N', 'P'] {
                 for color in Color::ALL {
                     let px = render_piece(army, sym, color, 64).expect("renders");

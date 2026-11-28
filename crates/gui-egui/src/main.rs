@@ -252,7 +252,12 @@ impl App {
                 .selected_text(format!("{} army", self.armies[i]))
                 .show_ui(ui, |ui| {
                     for name in engine::variants::ARMY_NAMES {
-                        ui.selectable_value(&mut self.armies[i], name, name);
+                        let label = if engine::variants::is_placeholder(name) {
+                            format!("{name} (art preview)")
+                        } else {
+                            name.to_string()
+                        };
+                        ui.selectable_value(&mut self.armies[i], name, label);
                     }
                 });
             army_changed |= self.armies[i] != army_before;

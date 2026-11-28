@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="miter" stroke-linecap="square">
+    <path d="M36 80 L38 62 L44 56 L26 54 L22 44 L28 36 L42 24 L46 10 L54 20 L66 27 L72 44 L70 62 L66 80 Z"/>
+    <rect x="35" y="29" width="8" height="4" fill="{{accent}}" stroke-width="1.5"/>
+    <path d="M57 24 L64 30 M63 35 L69 41 M67 47 L71 53" stroke-width="2.5"/>
+    <line x1="23" y1="46" x2="34" y2="46" stroke-width="2"/>
+    <rect x="22" y="80" width="56" height="10" rx="1"/>
+    <g fill="{{accent}}" stroke="none">
+      <rect x="31" y="83.5" width="6" height="3"/><rect x="47" y="83.5" width="6" height="3"/><rect x="63" y="83.5" width="6" height="3"/>
+    </g>
+  </g>
+</svg>

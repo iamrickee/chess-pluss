@@ -162,3 +162,15 @@ fn attack_detection_matches_move_generation() {
         assert_eq!(attacked, can_capture, "in {}", pos.to_fen());
     }
 }
+
+#[test]
+fn every_army_pairing_builds_and_plays() {
+    for white in variants::ARMY_NAMES {
+        for black in variants::ARMY_NAMES {
+            let rules = variants::matchup_by_name(white, black, Setup::Standard)
+                .unwrap_or_else(|e| panic!("{white} vs {black}: {e}"));
+            let mut pos = rules.start_position();
+            assert!(perft(&mut pos, 2) > 0, "{white} vs {black} has moves");
+        }
+    }
+}

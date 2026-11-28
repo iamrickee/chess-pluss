@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="miter" stroke-linecap="square">
+    <path d="M40 80 L42 52 H58 L60 80 Z"/>
+    <path d="M50 11 L63 21 V40 L56 50 H44 L37 40 V21 Z"/>
+    <path d="M55 22 L45 38" stroke="{{accent}}" stroke-width="4" stroke-linecap="butt"/>
+    <rect x="36" y="48" width="28" height="5"/>
+    <g fill="{{stroke}}" stroke="none"><circle cx="44" cy="62" r="1.6"/><circle cx="56" cy="62" r="1.6"/></g>
+    <rect x="22" y="80" width="56" height="10" rx="1"/>
+    <g fill="{{accent}}" stroke="none">
+      <rect x="31" y="83.5" width="6" height="3"/><rect x="47" y="83.5" width="6" height="3"/><rect x="63" y="83.5" width="6" height="3"/>
+    </g>
+  </g>
+</svg>

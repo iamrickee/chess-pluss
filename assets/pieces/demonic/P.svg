@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <!-- one-piece gumdrop imp (a separate round head on a body read as a cat) -->
+    <path d="M41 36 C34 36 30 28 31 19 C34 25 38 27 45 31 Z" fill="{{accent}}"/>
+    <path d="M59 36 C66 36 70 28 69 19 C66 25 62 27 55 31 Z" fill="{{accent}}"/>
+    <path d="M36 80 C31 62 37 33 50 31 C63 33 69 62 64 80 Z"/>
+    <rect x="22" y="79" width="56" height="11" rx="5.5"/>
+    <line x1="31" y1="84.5" x2="69" y2="84.5" stroke="{{accent}}" stroke-width="2"/>
+  </g>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 80 C29 64 32 48 36 38 H64 C68 48 71 64 68 80 Z"/>
+    <!-- battlements with spiked tips -->
+    <path d="M30 38 V22 H33 L35 12 L37 22 H40 V27 H45 V22 H47 L50 10 L53 22 H55 V27 H60 V22 H63 L65 12 L67 22 H70 V38 Z"/>
+    <!-- glowing demon eye in place of a door -->
+    <path d="M40 58 C44 51 56 51 60 58 C56 65 44 65 40 58 Z" fill="{{accent}}"/>
+    <path d="M50 52.5 C48 55 48 61 50 63.5 C52 61 52 55 50 52.5 Z" fill="{{stroke}}" stroke="none"/>
+    <rect x="22" y="79" width="56" height="11" rx="5.5"/>
+    <line x1="31" y1="84.5" x2="69" y2="84.5" stroke="{{accent}}" stroke-width="2"/>
+  </g>
+</svg>

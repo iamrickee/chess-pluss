@@ -1,4 +1,5 @@
-//! Exports every piece of every known army as PNG sprites plus a contact sheet.
+//! Exports every piece of every styled army as PNG sprites, a contact sheet per army,
+//! and `all.png`: an overview of every army (two rows each: white side, black side).
 //!
 //! Usage: `cargo run -p sprites --bin export-sprites --release -- [out_dir] [size]`
 //! Defaults: `target/sprites`, 256 px.
@@ -6,67 +7,58 @@
 use std::path::PathBuf;
 
 use engine::Color;
-use resvg::tiny_skia::{IntSize, Pixmap, PixmapPaint, Transform};
+use resvg::tiny_skia::{IntSize, Paint, Pixmap, PixmapPaint, Rect, Transform};
+use sprites::{PIECE_SYMBOLS, STYLED_ARMIES};
+
+const LIGHT: [u8; 3] = [238, 220, 186];
+const DARK: [u8; 3] = [176, 136, 98];
+
+/// Draws one cell (board square + optional sprite) at grid position (col, row).
+fn draw_cell(sheet: &mut Pixmap, col: u32, row: u32, size: u32, sprite: Option<&Pixmap>) {
+    let bg = if (row + col).is_multiple_of(2) { LIGHT } else { DARK };
+    let rect = Rect::from_xywh((col * size) as f32, (row * size) as f32, size as f32, size as f32).unwrap();
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(bg[0], bg[1], bg[2], 255);
+    sheet.fill_rect(rect, &paint, Transform::identity(), None);
+    if let Some(sprite) = sprite {
+        let (x, y) = ((col * size) as i32, (row * size) as i32);
+        sheet.draw_pixmap(x, y, sprite.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+}
 
 fn main() {
     let mut args = std::env::args().skip(1);
     let out = PathBuf::from(args.next().unwrap_or_else(|| "target/sprites".into()));
     let size: u32 = args.next().and_then(|s| s.parse().ok()).unwrap_or(256);
+    let cols = PIECE_SYMBOLS.len() as u32;
 
-    let armies = engine::variants::all_armies();
-    for army in &armies {
-        let Some(style) = sprites::style_for_army(&army.name) else {
-            eprintln!("no style for army '{}', skipping", army.name);
-            continue;
-        };
+    let mut overview = Pixmap::new(cols * size, STYLED_ARMIES.len() as u32 * 2 * size).unwrap();
+    for (a, army) in STYLED_ARMIES.iter().enumerate() {
+        let style = sprites::style_for_army(army).expect("styled army has a style");
         let dir = out.join(style.slug);
         std::fs::create_dir_all(&dir).expect("create output dir");
-
-        // Contact sheet: one row per colour, on alternating board squares.
-        let cols = army.pieces.len() as u32;
         let mut sheet = Pixmap::new(cols * size, 2 * size).unwrap();
-        for (row, color) in Color::ALL.into_iter().enumerate() {
-            for (col, piece) in army.pieces.iter().enumerate() {
-                let light = (row + col) % 2 == 0;
-                let bg = if light {
-                    [238, 220, 186]
-                } else {
-                    [176, 136, 98]
-                };
-                let rect = resvg::tiny_skia::Rect::from_xywh(
-                    (col as u32 * size) as f32,
-                    (row as u32 * size) as f32,
-                    size as f32,
-                    size as f32,
-                )
-                .unwrap();
-                let mut paint = resvg::tiny_skia::Paint::default();
-                paint.set_color_rgba8(bg[0], bg[1], bg[2], 255);
-                sheet.fill_rect(rect, &paint, Transform::identity(), None);
 
-                let Some(px) = sprites::render_piece(&army.name, piece.symbol, color, size) else {
-                    eprintln!("no art for {} {}", army.name, piece.name);
-                    continue;
-                };
-                let sprite = Pixmap::from_vec(px, IntSize::from_wh(size, size).unwrap()).unwrap();
-                let file = dir.join(format!(
-                    "{}_{}.png",
-                    color.name().to_lowercase(),
-                    piece.name.to_lowercase()
-                ));
-                sprite.save_png(&file).expect("write png");
-                sheet.draw_pixmap(
-                    (col as u32 * size) as i32,
-                    (row as u32 * size) as i32,
-                    sprite.as_ref(),
-                    &PixmapPaint::default(),
-                    Transform::identity(),
-                    None,
-                );
+        for (row, color) in Color::ALL.into_iter().enumerate() {
+            for (col, (symbol, piece_name)) in PIECE_SYMBOLS.iter().enumerate() {
+                let sprite = sprites::render_piece(army, *symbol, color, size)
+                    .map(|px| Pixmap::from_vec(px, IntSize::from_wh(size, size).unwrap()).unwrap());
+                match &sprite {
+                    Some(s) => {
+                        let file = dir.join(format!("{}_{piece_name}.png", color.name().to_lowercase()));
+                        s.save_png(&file).expect("write png");
+                    }
+                    None => eprintln!("no art for {army} {piece_name}"),
+                }
+                draw_cell(&mut sheet, col as u32, row as u32, size, sprite.as_ref());
+                draw_cell(&mut overview, col as u32, (a * 2 + row) as u32, size, sprite.as_ref());
             }
         }
         let sheet_path = dir.join("sheet.png");
         sheet.save_png(&sheet_path).expect("write sheet");
         println!("wrote {}", sheet_path.display());
     }
+    let overview_path = out.join("all.png");
+    overview.save_png(&overview_path).expect("write overview");
+    println!("wrote {}", overview_path.display());
 }

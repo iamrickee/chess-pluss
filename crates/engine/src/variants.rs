@@ -8,14 +8,37 @@ use crate::rules::*;
 
 pub const STANDARD_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/// Every playable army, in menu order.
-pub const ARMY_NAMES: [&str; 2] = ["Classic", "Angelic"];
+/// Every selectable army, in menu order.
+pub const ARMY_NAMES: [&str; 6] = ["Classic", "Angelic", "Robotic", "Geologic", "Demonic", "Undead"];
 
 pub fn army(name: &str) -> Option<Army> {
     match name {
         "Classic" => Some(classic_army()),
         "Angelic" => Some(angelic_army()),
+        "Robotic" | "Geologic" | "Demonic" | "Undead" => Some(placeholder_army(name)),
         _ => None,
+    }
+}
+
+/// Armies whose special rules are not built yet (they play as [`placeholder_army`]).
+pub fn is_placeholder(name: &str) -> bool {
+    matches!(name, "Robotic" | "Geologic" | "Demonic" | "Undead")
+}
+
+/// Stand-in for an army whose rules are not built yet, so its art can be previewed
+/// in play: standard pieces, but no castling or en passant (those are Traditional's).
+pub fn placeholder_army(name: &str) -> Army {
+    Army {
+        name: name.into(),
+        pieces: vec![
+            king(),
+            PieceDef::new("Queen", 'Q', 900).rider(all_directions(), Both),
+            PieceDef::new("Rook", 'R', 500).rider(orthogonal(), Both),
+            PieceDef::new("Bishop", 'B', 330).rider(diagonal(), Both),
+            knight(),
+            pawn(&['Q', 'R', 'B', 'N']),
+        ],
+        win_conditions: vec![WinCondition::Checkmate],
     }
 }
 

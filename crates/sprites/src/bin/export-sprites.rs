@@ -13,7 +13,7 @@ fn main() {
     let out = PathBuf::from(args.next().unwrap_or_else(|| "target/sprites".into()));
     let size: u32 = args.next().and_then(|s| s.parse().ok()).unwrap_or(256);
 
-    let armies = [engine::variants::classic_army()];
+    let armies = engine::variants::all_armies();
     for army in &armies {
         let Some(style) = sprites::style_for_army(&army.name) else {
             eprintln!("no style for army '{}', skipping", army.name);
@@ -28,8 +28,18 @@ fn main() {
         for (row, color) in Color::ALL.into_iter().enumerate() {
             for (col, piece) in army.pieces.iter().enumerate() {
                 let light = (row + col) % 2 == 0;
-                let bg = if light { [238, 220, 186] } else { [176, 136, 98] };
-                let rect = resvg::tiny_skia::Rect::from_xywh((col as u32 * size) as f32, (row as u32 * size) as f32, size as f32, size as f32).unwrap();
+                let bg = if light {
+                    [238, 220, 186]
+                } else {
+                    [176, 136, 98]
+                };
+                let rect = resvg::tiny_skia::Rect::from_xywh(
+                    (col as u32 * size) as f32,
+                    (row as u32 * size) as f32,
+                    size as f32,
+                    size as f32,
+                )
+                .unwrap();
                 let mut paint = resvg::tiny_skia::Paint::default();
                 paint.set_color_rgba8(bg[0], bg[1], bg[2], 255);
                 sheet.fill_rect(rect, &paint, Transform::identity(), None);
@@ -39,7 +49,11 @@ fn main() {
                     continue;
                 };
                 let sprite = Pixmap::from_vec(px, IntSize::from_wh(size, size).unwrap()).unwrap();
-                let file = dir.join(format!("{}_{}.png", color.name().to_lowercase(), piece.name.to_lowercase()));
+                let file = dir.join(format!(
+                    "{}_{}.png",
+                    color.name().to_lowercase(),
+                    piece.name.to_lowercase()
+                ));
                 sprite.save_png(&file).expect("write png");
                 sheet.draw_pixmap(
                     (col as u32 * size) as i32,

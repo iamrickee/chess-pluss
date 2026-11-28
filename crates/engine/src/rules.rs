@@ -25,6 +25,11 @@ pub enum Movement {
         dirs: Vec<(i8, i8)>,
         min: u8,
         max: Option<u8>,
+        /// May pass over one blocking piece (either colour) per move, provided the square
+        /// directly behind it is empty to land on; it then keeps sliding and may capture.
+        /// Everything counts towards `max`.
+        #[cfg_attr(feature = "serde", serde(default))]
+        hop: bool,
     },
 }
 
@@ -130,7 +135,7 @@ impl PieceDef {
 
     pub fn rider(self, dirs: Vec<(i8, i8)>, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: None },
+            movement: Movement::Ride { dirs, min: 1, max: None, hop: false },
             mode,
             condition: Condition::Always,
             creates_ep: false,
@@ -139,7 +144,17 @@ impl PieceDef {
 
     pub fn limited_rider(self, dirs: Vec<(i8, i8)>, max: u8, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: Some(max) },
+            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: false },
+            mode,
+            condition: Condition::Always,
+            creates_ep: false,
+        })
+    }
+
+    /// Range-limited slider that can hop over a single blocking piece (see [`Movement::Ride`]).
+    pub fn hopping_rider(self, dirs: Vec<(i8, i8)>, max: u8, mode: MoveMode) -> Self {
+        self.rule(MoveRule {
+            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: true },
             mode,
             condition: Condition::Always,
             creates_ep: false,

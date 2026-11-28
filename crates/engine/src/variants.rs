@@ -1,4 +1,6 @@
-//! Concrete rulesets. New armies ("classes") go here (or eventually load from files).
+//! Concrete armies ("classes") and the rulesets built from them.
+//!
+//! Every army is plain data. A game is a [`matchup`] of any two armies plus a [`Setup`].
 
 use std::sync::Arc;
 
@@ -6,59 +8,157 @@ use crate::rules::*;
 
 pub const STANDARD_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/// The classic chess army, defined purely as data.
-pub fn classic_army() -> Army {
-    use MoveMode::*;
-    let pawn = PieceDef::new("Pawn", 'P', 100)
+/// Every playable army, in menu order.
+pub const ARMY_NAMES: [&str; 2] = ["Classic", "Angelic"];
+
+pub fn army(name: &str) -> Option<Army> {
+    match name {
+        "Classic" => Some(classic_army()),
+        "Angelic" => Some(angelic_army()),
+        _ => None,
+    }
+}
+
+pub fn all_armies() -> Vec<Army> {
+    ARMY_NAMES.iter().filter_map(|n| army(n)).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Shared piece building blocks
+// ---------------------------------------------------------------------------
+
+use MoveMode::*;
+
+fn king() -> PieceDef {
+    PieceDef::new("King", 'K', 0).leaper(all_directions(), Both).royal()
+}
+
+fn knight() -> PieceDef {
+    PieceDef::new("Knight", 'N', 320).leaper(symmetric(1, 2), Both)
+}
+
+/// Pawn: one step, double step from its starting rank, diagonal captures, promotion
+/// to the given symbols. Add `.captures_en_passant()` for armies that have it.
+fn pawn(promotions: &[char]) -> PieceDef {
+    PieceDef::new("Pawn", 'P', 100)
         .leaper(vec![(0, 1)], MoveOnly)
         .rule(MoveRule {
-            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2) },
+            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: false },
             mode: MoveOnly,
             condition: Condition::OnRank(1),
             creates_ep: true,
         })
         .leaper(vec![(-1, 1), (1, 1)], CaptureOnly)
-        .captures_en_passant()
-        .promotes(None, &['Q', 'R', 'B', 'N'])
-        .resets_move_clock();
+        .promotes(None, promotions)
+        .resets_move_clock()
+}
 
+// ---------------------------------------------------------------------------
+// Armies
+// ---------------------------------------------------------------------------
+
+/// Traditional chess. Specials (exclusive to this army): castling and en passant.
+pub fn classic_army() -> Army {
     Army {
         name: "Classic".into(),
         pieces: vec![
-            PieceDef::new("King", 'K', 0)
-                .leaper(all_directions(), Both)
-                .royal()
-                .castle_role(CastleRole::King),
+            king().castle_role(CastleRole::King),
             PieceDef::new("Queen", 'Q', 900).rider(all_directions(), Both),
             PieceDef::new("Rook", 'R', 500).rider(orthogonal(), Both).castle_role(CastleRole::Rook),
             PieceDef::new("Bishop", 'B', 330).rider(diagonal(), Both),
-            PieceDef::new("Knight", 'N', 320).leaper(symmetric(1, 2), Both),
-            pawn,
+            knight(),
+            pawn(&['Q', 'R', 'B', 'N']).captures_en_passant(),
         ],
         win_conditions: vec![WinCondition::Checkmate],
     }
 }
 
-fn classic_spec(name: String, start_fen: String) -> RulesetSpec {
-    RulesetSpec {
-        name,
-        width: 8,
-        height: 8,
-        armies: [classic_army(), classic_army()],
-        start_fen,
-        royal_check: true,
-        draw_rules: DrawRules::standard(),
+/// How far Angelic sliders reach, including hops.
+pub const ANGELIC_RANGE: u8 = 6;
+
+/// Angelic: queen, rook and bishop may pass over one blocking piece (either colour) per
+/// move if the square directly behind it is empty, then keep sliding and may capture.
+/// Drawback: those pieces reach at most [`ANGELIC_RANGE`] squares. No castling and no
+/// en passant (those are Traditional's).
+pub fn angelic_army() -> Army {
+    Army {
+        name: "Angelic".into(),
+        pieces: vec![
+            king(),
+            PieceDef::new("Queen", 'Q', 900).hopping_rider(all_directions(), ANGELIC_RANGE, Both),
+            PieceDef::new("Rook", 'R', 500)
+                .hopping_rider(orthogonal(), ANGELIC_RANGE, Both),
+            PieceDef::new("Bishop", 'B', 330).hopping_rider(diagonal(), ANGELIC_RANGE, Both),
+            knight(),
+            pawn(&['Q', 'R', 'B', 'N']),
+        ],
+        win_conditions: vec![WinCondition::Checkmate],
     }
 }
 
+// ---------------------------------------------------------------------------
+// Rulesets
+// ---------------------------------------------------------------------------
+
+/// Starting arrangement.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Setup {
+    Standard,
+    /// Chess960 back rank by index (0..960, 518 = standard).
+    Chess960(u16),
+}
+
+impl Setup {
+    pub fn fen(self) -> String {
+        match self {
+            Setup::Standard => STANDARD_FEN.to_string(),
+            Setup::Chess960(i) => chess960_fen(i),
+        }
+    }
+}
+
+/// Builds a game between two armies. All current armies share the classic layout
+/// (same letters on the same squares), so any [`Setup`] works for any pairing.
+pub fn matchup(white: Army, black: Army, setup: Setup) -> Result<Arc<Ruleset>, String> {
+    let name = match setup {
+        Setup::Standard => format!("{} vs {}", white.name, black.name),
+        Setup::Chess960(i) => format!("{} vs {} (960 #{i})", white.name, black.name),
+    };
+    // Only armies that can castle get castling rights in the starting position.
+    let castles = |a: &Army| a.pieces.iter().any(|p| p.castle_role == CastleRole::King);
+    let mut rights = String::new();
+    if castles(&white) {
+        rights.push_str("KQ");
+    }
+    if castles(&black) {
+        rights.push_str("kq");
+    }
+    let mut fields: Vec<String> = setup.fen().split(' ').map(String::from).collect();
+    fields[2] = if rights.is_empty() { "-".into() } else { rights };
+    Ruleset::new(RulesetSpec {
+        name,
+        width: 8,
+        height: 8,
+        armies: [white, black],
+        start_fen: fields.join(" "),
+        royal_check: true,
+        draw_rules: DrawRules::standard(),
+    })
+}
+
+/// Builds a matchup by army names (see [`ARMY_NAMES`]).
+pub fn matchup_by_name(white: &str, black: &str, setup: Setup) -> Result<Arc<Ruleset>, String> {
+    let get = |n: &str| army(n).ok_or_else(|| format!("unknown army '{n}'"));
+    matchup(get(white)?, get(black)?, setup)
+}
+
 pub fn standard() -> Arc<Ruleset> {
-    Ruleset::new(classic_spec("Standard Chess".into(), STANDARD_FEN.into())).expect("standard ruleset is valid")
+    matchup(classic_army(), classic_army(), Setup::Standard).expect("standard ruleset is valid")
 }
 
 /// Chess960 start position `index` (0..960, Scharnagl numbering; 518 = standard).
 pub fn chess960(index: u16) -> Arc<Ruleset> {
-    let index = index % 960;
-    Ruleset::new(classic_spec(format!("Chess960 #{index}"), chess960_fen(index))).expect("960 ruleset is valid")
+    matchup(classic_army(), classic_army(), Setup::Chess960(index % 960)).expect("960 ruleset is valid")
 }
 
 pub fn chess960_fen(index: u16) -> String {

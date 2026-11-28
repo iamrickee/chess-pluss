@@ -46,10 +46,11 @@ impl Position {
                             }
                         }
                     }
-                    Movement::Ride { dirs, min, max } => {
+                    Movement::Ride { dirs, min, max, hop } => {
                         for &(dx, dy) in dirs {
                             let mut cur = from;
                             let mut n = 0u8;
+                            let mut hopped = false;
                             loop {
                                 n += 1;
                                 if max.is_some_and(|m| n > m) {
@@ -58,13 +59,31 @@ impl Position {
                                 let Some(to) = r.step(cur, dx, dy * fwd) else { break };
                                 let occupied = self.board[to as usize].is_some();
                                 if n >= *min {
-                                    let passed = (rule.creates_ep && n >= 2).then_some(cur);
+                                    let passed = (rule.creates_ep && n >= 2 && !hopped).then_some(cur);
                                     self.add_target(from, to, rule.mode, info, passed, out);
                                 }
-                                if occupied {
+                                if !occupied {
+                                    cur = to;
+                                    continue;
+                                }
+                                // Blocked. A hopping piece may pass this one piece if the square
+                                // directly behind it is empty to land on, then keep sliding.
+                                if !*hop || hopped {
                                     break;
                                 }
-                                cur = to;
+                                hopped = true;
+                                n += 1;
+                                if max.is_some_and(|m| n > m) {
+                                    break;
+                                }
+                                let Some(land) = r.step(to, dx, dy * fwd) else { break };
+                                if self.board[land as usize].is_some() {
+                                    break;
+                                }
+                                if n >= *min {
+                                    self.add_target(from, land, rule.mode, info, None, out);
+                                }
+                                cur = land;
                             }
                         }
                     }

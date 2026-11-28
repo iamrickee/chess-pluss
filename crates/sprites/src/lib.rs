@@ -16,6 +16,8 @@ pub struct Palette {
     pub fill: &'static str,
     pub stroke: &'static str,
     pub accent: &'static str,
+    /// Background detail such as wings (unused by armies whose shapes have none).
+    pub wing: &'static str,
 }
 
 #[derive(Clone, Debug)]
@@ -43,10 +45,37 @@ const BLACK_STROKE: &str = "#0e0e10";
 /// Style for an army, by its `Army::name`. New armies get an entry here.
 pub fn style_for_army(army_name: &str) -> Option<ArmyStyle> {
     match army_name {
+        // Traditional identity: white vs black, gold trim.
         "Classic" => Some(ArmyStyle {
             slug: "classic",
-            white: Palette { fill: WHITE_FILL, stroke: WHITE_STROKE, accent: "#c9a43a" },
-            black: Palette { fill: BLACK_FILL, stroke: BLACK_STROKE, accent: "#c9a43a" },
+            white: Palette {
+                fill: WHITE_FILL,
+                stroke: WHITE_STROKE,
+                accent: "#c9a43a",
+                wing: "none",
+            },
+            black: Palette {
+                fill: BLACK_FILL,
+                stroke: BLACK_STROKE,
+                accent: "#c9a43a",
+                wing: "none",
+            },
+        }),
+        // Angelic identity: light gold vs dark gold, slender shapes with wings.
+        "Angelic" => Some(ArmyStyle {
+            slug: "angelic",
+            white: Palette {
+                fill: "#f6e3a1",
+                stroke: "#5c4714",
+                accent: "#fffaf0",
+                wing: "#fffdf6",
+            },
+            black: Palette {
+                fill: "#a67a22",
+                stroke: "#2b1f07",
+                accent: "#f6e3a1",
+                wing: "#d9b75e",
+            },
         }),
         _ => None,
     }
@@ -64,6 +93,7 @@ pub fn template(slug: &str, symbol: char) -> Option<&'static str> {
     }
     match slug {
         "classic" => army!("classic": 'K', 'Q', 'R', 'B', 'N', 'P'),
+        "angelic" => army!("angelic": 'K', 'Q', 'R', 'B', 'N', 'P'),
         _ => None,
     }
 }
@@ -73,7 +103,12 @@ pub fn piece_svg(army_name: &str, symbol: char, color: Color) -> Option<String> 
     let style = style_for_army(army_name)?;
     let p = style.palette(color);
     let t = template(style.slug, symbol)?;
-    Some(t.replace("{{fill}}", p.fill).replace("{{stroke}}", p.stroke).replace("{{accent}}", p.accent))
+    Some(
+        t.replace("{{fill}}", p.fill)
+            .replace("{{stroke}}", p.stroke)
+            .replace("{{accent}}", p.accent)
+            .replace("{{wing}}", p.wing),
+    )
 }
 
 /// Rasterises an SVG to a `size`×`size` image. Returns **premultiplied** RGBA8 bytes.
@@ -83,7 +118,11 @@ pub fn render_rgba(svg: &str, size: u32) -> Option<Vec<u8>> {
     let mut pixmap = tiny_skia::Pixmap::new(size, size)?;
     let s = tree.size();
     let scale = size as f32 / s.width().max(s.height());
-    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
     Some(pixmap.take())
 }
 
@@ -97,12 +136,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classic_pieces_render() {
-        for sym in ['K', 'Q', 'R', 'B', 'N', 'P'] {
-            for color in Color::ALL {
-                let px = render_piece("Classic", sym, color, 64).expect("renders");
-                assert_eq!(px.len(), 64 * 64 * 4);
-                assert!(px.chunks(4).any(|p| p[3] > 0), "{sym} is not blank");
+    fn all_army_pieces_render() {
+        for army in engine::variants::ARMY_NAMES {
+            for sym in ['K', 'Q', 'R', 'B', 'N', 'P'] {
+                for color in Color::ALL {
+                    let px = render_piece(army, sym, color, 64).expect("renders");
+                    assert_eq!(px.len(), 64 * 64 * 4);
+                    assert!(px.chunks(4).any(|p| p[3] > 0), "{army} {sym} is not blank");
+                }
             }
         }
     }

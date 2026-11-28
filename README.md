@@ -136,7 +136,9 @@ Pieces without art fall back to a lettered token, so new pieces are playable bef
 - [x] Standard chess and Chess960
 - [x] Alpha-beta search with CPU difficulty levels
 - [x] Frontend-agnostic session layer and 2D test GUI
-- [ ] First custom army / class
+- [x] First custom army: **Angelic** (sliders pass one blocker if they can land behind it; range 6)
+- [ ] Robotic, Geologic, Demonic, Undead armies
+- [ ] CPU-vs-CPU tournaments for balancing
 - [ ] Alternative win conditions (reach a zone, capture all, ...)
 - [ ] Auto-estimated piece values and self-play tuning per matchup
 - [ ] Armies defined in config files (no recompile)

@@ -53,6 +53,8 @@ struct App {
     game: Game,
     variant: VariantChoice,
     index960: u16,
+    /// Army names for White and Black (see `engine::variants::ARMY_NAMES`).
+    armies: [&'static str; 2],
     players: [PlayerKind; 2],
     selected: Option<Sq>,
     promotion_choices: Vec<Move>,
@@ -98,6 +100,7 @@ impl App {
             game: Game::new(&rules, players),
             variant: VariantChoice::Standard,
             index960: 518,
+            armies: ["Classic", "Classic"],
             players,
             selected: None,
             promotion_choices: Vec::new(),
@@ -124,17 +127,20 @@ impl App {
     }
 
     fn make_rules(&mut self) -> Arc<Ruleset> {
-        match self.variant {
-            VariantChoice::Standard => engine::variants::standard(),
+        use engine::variants::Setup;
+        let setup = match self.variant {
+            VariantChoice::Standard => Setup::Standard,
             VariantChoice::Chess960Random => {
                 let nanos = web_time::SystemTime::now()
                     .duration_since(web_time::UNIX_EPOCH)
                     .map_or(0, |d| d.subsec_nanos());
                 self.index960 = (nanos % 960) as u16;
-                engine::variants::chess960(self.index960)
+                Setup::Chess960(self.index960)
             }
-            VariantChoice::Chess960Index => engine::variants::chess960(self.index960),
-        }
+            VariantChoice::Chess960Index => Setup::Chess960(self.index960),
+        };
+        engine::variants::matchup_by_name(self.armies[0], self.armies[1], setup)
+            .expect("armies from ARMY_NAMES always build")
     }
 
     fn new_game(&mut self) {
@@ -221,7 +227,7 @@ impl App {
         ui.heading("Chess Pluss");
         ui.add_space(6.0);
 
-        ui.label("Variant");
+        ui.label("Setup");
         egui::ComboBox::from_id_salt("variant")
             .selected_text(match self.variant {
                 VariantChoice::Standard => "Standard",
@@ -237,9 +243,19 @@ impl App {
             ui.add(egui::DragValue::new(&mut self.index960).range(0..=959).prefix("#"));
         }
 
+        let mut army_changed = false;
         for color in Color::ALL {
             ui.label(color.name());
             let i = color.index();
+            let army_before = self.armies[i];
+            egui::ComboBox::from_id_salt(("army", i))
+                .selected_text(format!("{} army", self.armies[i]))
+                .show_ui(ui, |ui| {
+                    for name in engine::variants::ARMY_NAMES {
+                        ui.selectable_value(&mut self.armies[i], name, name);
+                    }
+                });
+            army_changed |= self.armies[i] != army_before;
             let before = self.players[i];
             egui::ComboBox::from_id_salt(("player", i))
                 .selected_text(player_label(self.players[i]))
@@ -253,6 +269,9 @@ impl App {
             if self.players[i] != before {
                 self.game.set_player(color, self.players[i]);
             }
+        }
+        if army_changed {
+            self.new_game(); // a different army means a different game
         }
 
         ui.add_space(6.0);

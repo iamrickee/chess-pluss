@@ -336,6 +336,14 @@ impl Position {
         h
     }
 
+    /// For testing: hands the move to `color` without making a move.
+    #[doc(hidden)]
+    pub fn set_side_to_move_for_testing(&mut self, color: Color) {
+        self.side = color;
+        self.ep = None;
+        self.hash = self.compute_hash();
+    }
+
     /// For testing: incremental hash matches a from-scratch recomputation.
     pub fn hash_is_consistent(&self) -> bool {
         self.hash == self.compute_hash()
@@ -482,10 +490,13 @@ impl Position {
                             }
                         }
                     }
-                    Movement::Ride { dirs, min, max } => {
+                    Movement::Ride { dirs, min, max, hop } => {
+                        // Walk backwards from the target towards a potential attacker.
                         for &(dx, dy) in dirs {
                             let mut cur = sq;
                             let mut n = 0u8;
+                            let mut hopped = false;
+                            let mut empty_run = 0u8; // empty squares since the last piece
                             loop {
                                 n += 1;
                                 if max.is_some_and(|m| n > m) {
@@ -493,15 +504,21 @@ impl Position {
                                 }
                                 let Some(next) = r.step(cur, -dx, -dy * fwd) else { break };
                                 cur = next;
-                                if let Some(p) = self.board[cur as usize] {
-                                    if n >= *min
-                                        && Some(p) == target
-                                        && self.condition_ok(rule.condition, cur, by)
-                                    {
-                                        return true;
-                                    }
-                                    break;
+                                let Some(p) = self.board[cur as usize] else {
+                                    empty_run += 1;
+                                    continue;
+                                };
+                                if n >= *min && Some(p) == target && self.condition_ok(rule.condition, cur, by) {
+                                    return true;
                                 }
+                                // A hopper can pass this piece only if it lands on an empty
+                                // square right behind it (i.e. we walked over one to get here).
+                                if *hop && !hopped && empty_run >= 1 {
+                                    hopped = true;
+                                    empty_run = 0;
+                                    continue;
+                                }
+                                break;
                             }
                         }
                     }

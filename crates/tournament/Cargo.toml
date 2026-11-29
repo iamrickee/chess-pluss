@@ -1,0 +1,10 @@
+[package]
+name = "tournament"
+description = "CPU-vs-CPU round robin between armies, for balancing"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+engine = { path = "../engine" }

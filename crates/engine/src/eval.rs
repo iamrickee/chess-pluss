@@ -7,8 +7,9 @@ use crate::types::Color;
 /// Below this much non-pawn material, royals are encouraged to centralise.
 const ENDGAME_MATERIAL: i32 = 1500;
 
-/// An unused Demonic double move is worth keeping until it wins something.
-const DOUBLE_MOVE_BONUS: i32 = 60;
+/// An unused Demonic double move: worth about a minor piece, so the CPU keeps it
+/// until spending it wins more than that (tune via tournaments).
+const DOUBLE_MOVE_BONUS: i32 = 300;
 
 /// Score in centipawns from the side to move's point of view.
 pub fn evaluate(pos: &Position) -> i32 {

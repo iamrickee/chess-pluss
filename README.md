@@ -45,6 +45,9 @@ cargo test --workspace
 
 # Deep perft verification (~21M nodes, a couple of seconds in release)
 cargo test --release -p engine -- --ignored
+
+# CPU-vs-CPU round robin between all armies (win-rate table for balancing)
+cargo run -p tournament --release -- --games 20 --ms 50
 ```
 
 ### In the browser
@@ -73,6 +76,7 @@ crates/
 ├── session/   Frontend-agnostic game controller: players, CPU threads, undo, events.
 ├── sprites/     Piece art: SVG templates + per-army palettes, rasterised on demand or exported to PNG.
 ├── gui-egui/    Minimal 2D test frontend (egui / eframe), native and web.
+├── tournament/  CPU-vs-CPU round robin between armies, for balancing.
 └── cpu-worker/  Web Worker that runs CPU searches in the browser.
 ```
 
@@ -141,7 +145,8 @@ Pieces without art fall back to a lettered token, so new pieces are playable bef
 - [x] **Geologic** (short-range armoured golems: hits demote pieces to pawns and bounce the attacker back)
 - [x] **Undead** (vampire pawns: capturing a piece transforms the pawn into it; pawns can't take pawns or promote)
 - [x] **Demonic** (once per game, turn the king upside down and move twice; pawns never promote)
-- [ ] CPU-vs-CPU tournaments for balancing
+- [x] CPU-vs-CPU tournament runner
+- [ ] Balance the armies from tournament results
 - [ ] Alternative win conditions (reach a zone, capture all, ...)
 - [ ] Auto-estimated piece values and self-play tuning per matchup
 - [ ] Armies defined in config files (no recompile)

@@ -1,5 +1,6 @@
 //! Robotic army rules. Rooks and the queen's sideways moves wrap like a conveyor belt
-//! (A <-> H); crossing an edge needs an empty landing square. Nothing else wraps.
+//! (A <-> H), capturing straight across the edge if need be. Nothing else wraps.
+//! Pawns self-destruct when they capture.
 //! Straight moves have unlimited range; diagonal moves (bishop, queen) reach 3 squares.
 //! Knights jump 1 or 2 squares diagonally.
 //! No castling or en passant.
@@ -55,28 +56,31 @@ fn rook_goes_the_full_way_round() {
     assert_eq!(r, ["f4a4", "f4b4", "f4c4", "f4d4", "f4g4", "f4h4"]);
 }
 #[test]
-fn crossing_an_edge_needs_an_empty_landing_square() {
+fn wraps_capture_straight_across_the_edge() {
     // Rook g4, own pawn f4 blocks the direct path left; enemy knight on a4 sits right
-    // across the edge. No wrap capture.
+    // across the edge and can be captured.
     let mut pos = robotic_vs_classic("4k3/8/8/8/n4PR1/8/8/4K3 w - - 0 1");
-    assert!(!has_move(&mut pos, "g4a4"), "can't capture straight across the edge");
-    // With a4 empty and the knight on b4: land on a4, continue, capture b4.
+    assert!(has_move(&mut pos, "g4a4"), "captures straight across the edge");
+    assert!(!has_move(&mut pos, "g4b4"), "but can't pass through it");
+    // With a4 empty and the knight on b4: pass a4, capture b4.
     let mut pos = robotic_vs_classic("4k3/8/8/8/1n3PR1/8/8/4K3 w - - 0 1");
     assert!(has_move(&mut pos, "g4a4"));
-    assert!(has_move(&mut pos, "g4b4"), "capture after landing");
+    assert!(has_move(&mut pos, "g4b4"), "capture after crossing");
 }
 
 #[test]
 fn attacks_follow_the_same_rules() {
     // Rook f1, black king b1, black knight d1 blocking the direct path:
-    // f1 -> g1 -> h1 -> (land a1) -> b1 is check.
+    // f1 -> g1 -> h1 -> a1 -> b1 is check.
     let pos = robotic_vs_classic("4K3/8/8/8/8/8/8/1k1n1R2 b - - 0 1");
     assert!(pos.in_check(Color::Black));
-    // Black king on a1, right across the edge: no landing square, no check.
+    // Black king on a1, right across the edge: check too.
     let pos = robotic_vs_classic("4K3/8/8/8/8/8/8/k2n1R2 b - - 0 1");
-    assert!(!pos.in_check(Color::Black));
+    assert!(pos.in_check(Color::Black));
+    // Rook on h1 next to the edge, king on a1: check straight across.
+    let pos = robotic_vs_classic("4K3/8/8/8/8/8/8/k6R b - - 0 1");
+    assert!(pos.in_check(Color::Black));
 }
-
 #[test]
 fn rooks_wrap_sideways_only_bishops_reach_three() {
     // Rook d2 with its own pawn on d3: no vertical wrap (can't go d1 -> d8).
@@ -140,8 +144,8 @@ fn opening_position() {
     let mut pos = rules.start_position();
     let fen = pos.to_fen();
     assert!(fen.ends_with("RNBQKBNR w kq - 0 1"), "standard layout, no castling for Robotic: {fen}");
-    // Only pawns and knights can move: the back rank can't wrap onto the occupied enemy back rank
-    // (landing rule), and sideways wraps land on their own pieces.
+    // Only pawns and knights can move: nothing wraps vertically,
+    // and sideways wraps land on their own pieces.
     assert_eq!(perft(&mut pos, 1), 18, "16 pawn moves + knights jumping b1-d3, g1-e3");
     let n = perft(&mut pos, 3);
     assert!(n > 0);
@@ -169,4 +173,32 @@ fn attack_detection_matches_move_generation() {
         flipped.pseudo_moves(&mut pseudo);
         assert_eq!(attacked, pseudo.iter().any(|m| m.to == king), "in {}", pos.to_fen());
     }
+}
+
+#[test]
+fn pawns_self_destruct_when_they_capture() {
+    let mut pos = robotic_vs_classic("4k3/8/8/3n4/4P3/8/8/4K3 w - - 0 1");
+    let before = pos.to_fen();
+    let m = pos.parse_uci("e4d5").unwrap();
+    pos.make_move(m);
+    assert!(pos.hash_is_consistent());
+    assert!(pos.to_fen().starts_with("4k3/8/8/8/8/8/8/4K3 "), "both pieces gone: {}", pos.to_fen());
+    pos.unmake_move();
+    assert_eq!(pos.to_fen(), before);
+    // A capture onto the last rank doesn't promote: just one move, and nothing is left.
+    let mut pos = robotic_vs_classic("2r1k3/1P6/8/8/8/8/8/4K3 w - - 0 1");
+    let caps: Vec<String> = moves_from(&mut pos, "b7").into_iter().filter(|m| m.starts_with("b7c8")).collect();
+    assert_eq!(caps, ["b7c8"]);
+    // Plain pushes still promote.
+    assert!(has_move(&mut pos, "b7b8q"));
+}
+
+#[test]
+fn self_destructing_pawn_striking_armour_is_lost_too() {
+    let rules = variants::matchup_by_name("Robotic", "Geologic", Setup::Standard).unwrap();
+    let mut pos = Position::from_fen(Arc::clone(&rules), "4k3/8/8/3n4/4P3/8/8/4K3 w - - 0 1").unwrap();
+    let m = pos.parse_uci("e4d5").unwrap();
+    pos.make_move(m);
+    assert!(pos.hash_is_consistent());
+    assert!(pos.to_fen().starts_with("4k3/8/8/3p4/8/8/8/4K3 "), "knight cracks, pawn gone: {}", pos.to_fen());
 }

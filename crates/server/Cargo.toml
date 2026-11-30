@@ -1,0 +1,20 @@
+[package]
+name = "server"
+description = "Online rooms for chess-pluss: WebSocket game server that also serves the web build"
+publish = false
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "chess-pluss-server"
+path = "src/main.rs"
+
+[dependencies]
+engine = { path = "../engine" }
+session = { path = "../session" }
+axum = { version = "0.8.9", features = ["ws"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+getrandom = "0.3.4"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+tower-http = { version = "0.6.11", features = ["fs", "compression-gzip"] }

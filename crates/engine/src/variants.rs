@@ -138,10 +138,11 @@ pub fn angelic_army() -> Army {
 pub const ROBOTIC_DIAGONAL_RANGE: u8 = 3;
 
 /// Robotic: mobile machines on a horizontal conveyor belt. Rooks and the queen's
-/// sideways moves wrap around the side edges (file A <-> H); crossing an edge needs an
-/// empty landing square. Nothing wraps vertically or diagonally. Straight moves have
+/// sideways moves wrap around the side edges (file A <-> H) and may capture straight
+/// across the edge. Nothing wraps vertically or diagonally. Straight moves have
 /// unlimited range; diagonal moves (bishop, queen) reach at most
 /// [`ROBOTIC_DIAGONAL_RANGE`] squares. Knights jump 1 or 2 squares diagonally.
+/// Pawns self-destruct when they capture (both pieces leave the board).
 /// No castling, no en passant.
 pub fn robotic_army() -> Army {
     Army {
@@ -155,7 +156,8 @@ pub fn robotic_army() -> Army {
             PieceDef::new("Rook", 'R', 520).wrapping_rider(orthogonal(), None, true, false, Both),
             PieceDef::new("Bishop", 'B', 290).limited_rider(diagonal(), ROBOTIC_DIAGONAL_RANGE, Both),
             PieceDef::new("Knight", 'N', 270).leaper([diagonal(), symmetric(2, 2)].concat(), Both),
-            pawn(&['Q', 'R', 'B', 'N']),
+            // A Robotic pawn that captures self-destructs along with its victim.
+            pawn(&['Q', 'R', 'B', 'N']).self_destructs(),
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),

@@ -375,6 +375,20 @@ impl Position {
         h
     }
 
+    /// Where the piece on `sq` could move if it were its side's turn: its legal
+    /// moves now if it is, otherwise as if the other side passed. Used to show an
+    /// opponent's range. Double-move starts (Demonic) are left out.
+    pub fn reach(&self, sq: Sq) -> Vec<Move> {
+        let Some(p) = self.piece_at(sq) else { return Vec::new() };
+        let mut pos = self.clone();
+        if pos.side != p.color {
+            pos.side = p.color;
+            pos.ep = None;
+            pos.hash = pos.compute_hash();
+        }
+        pos.legal_moves().into_iter().filter(|m| m.from == sq && !m.double).collect()
+    }
+
     /// For testing: hands the move to `color` without making a move.
     #[doc(hidden)]
     pub fn set_side_to_move_for_testing(&mut self, color: Color) {
@@ -443,6 +457,10 @@ impl Position {
                     self.board[bounce as usize] = Some(moved);
                     h ^= z.piece(moved, m.from) ^ z.piece(moved, bounce);
                 }
+                if self.rules.piece(moved.kind).def.self_destructs {
+                    self.board[bounce as usize] = None;
+                    h ^= z.piece(moved, bounce);
+                }
                 reset_clock = true;
             }
             MoveFlag::Convert => {
@@ -479,6 +497,11 @@ impl Position {
                 };
                 self.board[m.to as usize] = Some(placed);
                 h ^= z.piece(placed, m.to);
+                // Self-destruct: a capturing piece that blows up with its victim.
+                if undo.captured.is_some() && self.rules.piece(moved.kind).def.self_destructs {
+                    self.board[m.to as usize] = None;
+                    h ^= z.piece(placed, m.to);
+                }
                 // Respawn: the captured piece rises again on its owner's second rank,
                 // same file, if that square is empty.
                 if let Some((c, cap_sq)) = undo.captured
@@ -629,9 +652,9 @@ impl Position {
                                 if next == sq {
                                     break; // wrapped all the way round
                                 }
-                                // Seen forwards, this step crosses an edge into `cur`, which must be
-                                // an empty landing square (so not the target itself).
-                                if (*wrap || *wrap_ranks) && r.step(cur, -dx, -dy * fwd).is_none() && cur == sq {
+                                // Seen forwards, this step crosses the top/bottom edge into `cur`,
+                                // which must be an empty landing square (so not the target itself).
+                                if *wrap_ranks && r.crosses_rank_edge(cur, -dy * fwd) && cur == sq {
                                     break;
                                 }
                                 cur = next;

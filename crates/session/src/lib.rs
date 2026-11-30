@@ -9,6 +9,7 @@
 //!    pluggable [`cpu::CpuBackend`] (thread, Web Worker, ...) and returns [`GameEvent`]s describing what happened.
 
 pub mod cpu;
+pub mod net;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +25,8 @@ pub enum PlayerKind {
     Human,
     /// Difficulty 1 (random-ish) ..= [`MAX_LEVEL`] (strongest).
     Cpu { level: u8 },
+    /// A player on another device; their moves arrive through [`Game::play_remote`].
+    Remote,
 }
 
 pub const MAX_LEVEL: u8 = 6;
@@ -205,6 +208,12 @@ impl Game {
         self.legal.iter().copied().filter(|m| m.from == from && m.double == self.double_armed).collect()
     }
 
+    /// Where the piece on `sq` could go on its own side's turn (any piece, either
+    /// colour), for showing an opponent's range. Not playable moves.
+    pub fn reach(&self, sq: Sq) -> Vec<Move> {
+        self.pos.reach(sq)
+    }
+
     /// Can the human to move turn their king over to start a double move (Demonic)?
     pub fn can_turn_king(&self) -> bool {
         self.is_human_turn() && self.legal.iter().any(|m| m.double)
@@ -301,6 +310,36 @@ impl Game {
             return Err(MoveError::Illegal);
         }
         Ok(self.apply(m, None))
+    }
+
+    /// Submit a move made by a [`PlayerKind::Remote`] player (e.g. received from a server).
+    pub fn play_remote(&mut self, m: Move) -> Result<Vec<GameEvent>, MoveError> {
+        if self.outcome.is_some() {
+            return Err(MoveError::GameOver);
+        }
+        if self.players[self.side_to_move().index()] != PlayerKind::Remote {
+            return Err(MoveError::NotYourTurn);
+        }
+        if !self.legal.contains(&m) {
+            return Err(MoveError::Illegal);
+        }
+        Ok(self.apply(m, None))
+    }
+
+    /// The legal move with this UCI string (as in [`MoveRecord::uci`]), if any.
+    pub fn find_uci(&self, uci: &str) -> Option<Move> {
+        self.legal.iter().copied().find(|&m| self.pos.move_uci(m) == uci)
+    }
+
+    /// Replays a list of UCI moves from the current position (any player kind).
+    /// Stops at the first move that isn't legal and reports it.
+    pub fn replay_uci(&mut self, moves: &[String]) -> Result<(), String> {
+        self.cancel_cpu();
+        for uci in moves {
+            let m = self.find_uci(uci).ok_or_else(|| format!("illegal move in history: {uci}"))?;
+            self.apply(m, None);
+        }
+        Ok(())
     }
 
     pub fn set_player(&mut self, color: Color, kind: PlayerKind) {

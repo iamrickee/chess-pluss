@@ -83,11 +83,11 @@ impl Position {
                                 if to == from {
                                     break;
                                 }
-                                // Crossing a board edge needs an empty landing square on the other
-                                // side (no capturing straight across the edge); after that the
-                                // slide continues normally.
-                                if (*wrap || *wrap_ranks)
-                                    && r.step(cur, dx, dy * fwd).is_none()
+                                // Crossing the top/bottom edge needs an empty landing square on
+                                // the other side (otherwise back ranks would capture straight
+                                // across). Side-edge wraps may capture right across the edge.
+                                if *wrap_ranks
+                                    && r.crosses_rank_edge(cur, dy * fwd)
                                     && self.board[to as usize].is_some()
                                 {
                                     break;
@@ -197,6 +197,9 @@ impl Position {
                         // Armour: the target is demoted instead of captured and the
                         // attacker stops on the square before contact.
                         out.push(Move::new(from, to, MoveFlag::Strike { bounce: before }));
+                    } else if info.def.self_destructs {
+                        // It blows up with its victim, so there is nothing to promote.
+                        out.push(Move::new(from, to, MoveFlag::Normal));
                     } else {
                         self.push_with_promotions(from, to, info, out);
                     }

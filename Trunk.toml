@@ -11,3 +11,9 @@ ignore = ["dist"]
 
 [serve]
 port = 8080
+
+# Online rooms during development: run `cargo run -p server --release` alongside
+# `trunk serve` and the page's /ws connection is forwarded to it.
+[[proxy]]
+backend = "ws://127.0.0.1:3000/ws"
+ws = true

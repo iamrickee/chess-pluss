@@ -30,13 +30,13 @@ pub enum Movement {
         /// Everything counts towards `max`.
         #[cfg_attr(feature = "serde", serde(default))]
         hop: Hop,
-        /// Moves wrap around the side edges (file A <-> last file), like a conveyor belt.
-        /// Crossing an edge requires an empty landing square on the far side; the slide
-        /// then continues normally (and may capture further on).
+        /// Moves wrap around the side edges (file A <-> last file), like a conveyor belt,
+        /// and may capture straight across the edge.
         #[cfg_attr(feature = "serde", serde(default))]
         wrap: bool,
-        /// Moves wrap around the top/bottom edges (rank 1 <-> last rank), with the same
-        /// landing rule (which stops back-rank pieces capturing straight across).
+        /// Moves wrap around the top/bottom edges (rank 1 <-> last rank). Crossing this
+        /// edge needs an empty landing square on the far side (which stops back-rank
+        /// pieces capturing straight across); the slide then continues normally.
         #[cfg_attr(feature = "serde", serde(default))]
         wrap_ranks: bool,
     },
@@ -129,6 +129,10 @@ pub struct PieceDef {
     /// armies; kept as a design lever).
     #[cfg_attr(feature = "serde", serde(default))]
     pub cannot_capture: Vec<char>,
+    /// Self-destruct: when this piece captures (or strikes armour), it is destroyed
+    /// too. A capture onto the last rank therefore never promotes.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub self_destructs: bool,
 }
 
 /// Which blocking pieces a hopping slider may pass over (one per move).
@@ -168,6 +172,7 @@ impl PieceDef {
             resets_move_clock: false,
             armour: None,
             respawn: None,
+            self_destructs: false,
             converts: None,
             cannot_capture: Vec::new(),
         }
@@ -268,6 +273,12 @@ impl PieceDef {
     /// See [`PieceDef::converts`].
     pub fn converts(mut self, mode: Conversion) -> Self {
         self.converts = Some(mode);
+        self
+    }
+
+    /// See [`PieceDef::self_destructs`].
+    pub fn self_destructs(mut self) -> Self {
+        self.self_destructs = true;
         self
     }
 
@@ -573,6 +584,13 @@ impl Ruleset {
             Color::White => r,
             Color::Black => self.spec.height - 1 - r,
         }
+    }
+
+    /// Would a step of `dy` ranks from `sq` leave the board over the top or bottom edge?
+    #[inline]
+    pub fn crosses_rank_edge(&self, sq: Sq, dy: i8) -> bool {
+        let r = self.rank(sq) as i32 + dy as i32;
+        r < 0 || r >= self.spec.height as i32
     }
 
     /// Like [`Self::step`], optionally wrapping around the side edges (`files`) and/or the

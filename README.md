@@ -4,8 +4,8 @@ A variant-agnostic chess engine in Rust. Pieces, armies and rules are **data**, 
 search engine can play standard chess, Chess960, or games with invented pieces where two completely
 different armies face each other.
 
-> **Status:** early development. Standard chess and Chess960 are complete and verified; custom armies
-> are next.
+> **Status:** alpha (v0.1). Six armies, balanced by CPU tournaments. Play the computer, a friend on
+> the same device, or a friend online, in the browser or on desktop.
 
 ## Why
 
@@ -64,8 +64,28 @@ trunk serve --release      # then open http://127.0.0.1:8080
 trunk build --release      # static site in dist/, host anywhere
 ```
 
-On the test board, click a piece and then its destination. Each side can be human or CPU (levels
-1–6). The board also supports undo, flipping, pausing the CPU, and loading a FEN.
+Tap a piece and then its destination, or drag it. The start menu picks your army, your opponent
+(computer at six levels, a friend on the same device, or a friend online) and Chess960. The layout
+adapts to phones (stacked) and wide screens (side panel). Developer tools (FEN, pausing the CPU,
+search stats) are under the move list.
+
+### Online rooms
+
+Online play needs the room server, which also serves the web build:
+
+```sh
+trunk build --release                 # web build into dist/
+cargo run -p server --release         # http://localhost:3000, rooms on /ws
+```
+
+For development with live reload, run the server and `trunk serve` side by side: `Trunk.toml`
+forwards the page's `/ws` connection to the server on port 3000.
+
+One player creates a room and sends the invite link (`…/?room=CODE`); the other opens it, picks an
+army and joins. The server checks every move with the engine, so clients can't cheat or drift
+apart. Seats survive dropped connections and page reloads (a token in local storage reclaims the
+seat). Rematches swap colours. A client whose rules version differs from the server's is told to
+reload, so a balance patch never mixes rule sets in one game.
 
 ## Architecture
 
@@ -77,8 +97,13 @@ crates/
 ├── sprites/     Piece art: SVG templates + per-army palettes, rasterised on demand or exported to PNG.
 ├── gui-egui/    Minimal 2D test frontend (egui / eframe), native and web.
 ├── tournament/  CPU-vs-CPU round robin between armies, for balancing.
-└── cpu-worker/  Web Worker that runs CPU searches in the browser.
+├── cpu-worker/  Web Worker that runs CPU searches in the browser.
+└── server/      Online rooms over WebSocket (axum); also serves the web build.
 ```
+
+The online protocol (`session::net`) is plain JSON shared by the browser client and the server:
+`create` / `join` / `move` / `resign` / `rematch` up, `welcome` / `room` / `moved` / `opponent` down.
+Rooms live in memory, so a server restart ends games in progress.
 
 CPU searches go through a pluggable `CpuBackend`: a native thread on desktop, a Web Worker in the
 browser. Jobs are plain serialisable data (`SearchRequest`: ruleset spec + start FEN + moves), so
@@ -134,6 +159,25 @@ cargo run -p sprites --bin export-sprites --release -- target/sprites 256
 
 Pieces without art fall back to a lettered token, so new pieces are playable before they're drawn.
 
+## Deploying
+
+The `Dockerfile` builds the web app and the server into one small image that listens on `$PORT`
+(default 8080 in the image):
+
+```sh
+docker build -t chess-pluss .
+docker run -p 8080:8080 chess-pluss      # http://localhost:8080
+```
+
+On **DigitalOcean App Platform**: create an app from the GitHub repo; it detects the Dockerfile.
+Set the HTTP port to 8080 and the health check path to `/healthz`. WebSockets work out of the box.
+Keep it to **one instance**: rooms are held in memory, so two instances would split players between
+them. The smallest plan is plenty for a lot of concurrent games (moves are tiny and the CPU runs in
+each player's browser).
+
+On a **Droplet**: install Docker, run the image with `-p 80:8080 --restart unless-stopped`, and put
+a TLS proxy (e.g. Caddy) in front for `https://` (browsers then use `wss://` automatically).
+
 ## Roadmap
 
 - [x] Generic, data-driven move generation (perft-verified)
@@ -141,17 +185,20 @@ Pieces without art fall back to a lettered token, so new pieces are playable bef
 - [x] Alpha-beta search with CPU difficulty levels
 - [x] Frontend-agnostic session layer and 2D test GUI
 - [x] First custom army: **Angelic** (sliders hop one of their own pieces if they can land behind it; range 4 squares; pawns have no double step)
-- [x] **Robotic** (rooks and the queen's sideways moves wrap around the side edges; straight moves unlimited, diagonal moves (bishop, queen) 3 squares; diagonal knights)
+- [x] **Robotic** (rooks and the queen's sideways moves wrap around the side edges; straight moves unlimited, diagonal moves (bishop, queen) 3 squares; diagonal knights; pawns self-destruct when they capture)
 - [x] **Geologic** (short-range armoured golems: hits demote pieces to pawns and bounce the attacker back; pawns capture straight ahead as well as diagonally)
 - [x] **Undead** (captured pieces rise again as pawns on their file if the square is free; sliders reach 5 squares)
 - [x] **Demonic** (once per game, turn the king upside down and move twice; sliders reach 3 squares; pawns never promote)
 - [x] CPU-vs-CPU tournament runner
-- [ ] Balance the armies from tournament results
+- [x] Balance the armies from tournament results (first pass, v0.1)
+- [x] Mobile-friendly web UI (start menu, tap or drag, responsive layout)
+- [x] Online rooms with invite links, reconnects and rematches
+- [ ] Matchmaking, accounts and friends lists
 - [ ] Alternative win conditions (reach a zone, capture all, ...)
 - [ ] Auto-estimated piece values and self-play tuning per matchup
 - [ ] Armies defined in config files (no recompile)
 - [ ] FFI layer for Unity / mobile
-- [ ] Online multiplayer
+
 
 ## License
 

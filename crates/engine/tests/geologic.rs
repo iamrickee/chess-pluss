@@ -84,18 +84,34 @@ fn second_hit_captures_the_demoted_pawn() {
 }
 
 #[test]
-fn robotic_wrap_still_needs_a_landing_square_before_striking() {
+fn robotic_wrap_strikes_straight_across_the_edge() {
     let rules = variants::matchup_by_name("Robotic", "Geologic", Setup::Standard).unwrap();
     // Robot rook g4, own pawn f4 blocks the direct path; geologic rook sits on a4,
-    // right across the edge: no landing square, so no strike (and no bounce to h4).
+    // right across the edge: strike it and bounce back to h4.
     let mut pos = Position::from_fen(Arc::clone(&rules), "4k3/8/8/8/r4PR1/8/8/4K3 w - - 0 1").unwrap();
-    assert!(pos.parse_uci("g4a4").is_none(), "can't strike straight across the edge");
-    // With a4 empty and the geologic rook on b4: land on a4, strike b4, bounce to a4.
+    let h4 = rules.parse_square("h4").unwrap();
+    assert_eq!(pos.parse_uci("g4a4").unwrap().flag, MoveFlag::Strike { bounce: h4 });
+    play(&mut pos, "g4a4");
+    assert_eq!(board(&pos), "4k3/8/8/8/p4P1R/8/8/4K3");
+    // With a4 empty and the geologic rook on b4: pass a4, strike b4, bounce to a4.
     let mut pos = Position::from_fen(Arc::clone(&rules), "4k3/8/8/8/1r3PR1/8/8/4K3 w - - 0 1").unwrap();
     let a4 = rules.parse_square("a4").unwrap();
     assert_eq!(pos.parse_uci("g4b4").unwrap().flag, MoveFlag::Strike { bounce: a4 });
     play(&mut pos, "g4b4");
     assert_eq!(board(&pos), "4k3/8/8/8/Rp3P2/8/8/4K3");
+}
+
+#[test]
+fn kings_crack_armour_from_beside_or_behind_only() {
+    // A king's strike leaves it where it is, and the cracked pawn captures forward:
+    // the king can't crack the knight in front of it (e5, which would then check it),
+    // but can crack the one behind it (e3).
+    let mut pos = classic_vs_geologic("k7/8/8/4n3/4K3/4n3/8/8 w - - 0 1");
+    assert!(pos.parse_uci("e4e5").is_none(), "the cracked pawn would give check");
+    let e4 = pos.rules().parse_square("e4").unwrap();
+    assert_eq!(pos.parse_uci("e4e3").unwrap().flag, MoveFlag::Strike { bounce: e4 });
+    play(&mut pos, "e4e3");
+    assert_eq!(board(&pos), "k7/8/8/4n3/4K3/4p3/8/8");
 }
 
 #[test]
@@ -201,4 +217,15 @@ fn cpu_can_search_geologic_positions() {
         assert!(pos.legal_moves().contains(&m));
         pos.make_move(m);
     }
+}
+
+#[test]
+fn reach_shows_an_opponents_moves() {
+    // White to move; the black geologic knight on d5 could jump to b3, f3, b7 or f7.
+    let pos = classic_vs_geologic("4k3/8/8/3n4/8/8/8/4K3 w - - 0 1");
+    let d5 = pos.rules().parse_square("d5").unwrap();
+    let mut r: Vec<String> = pos.reach(d5).iter().map(|&m| pos.move_uci(m)).collect();
+    r.sort();
+    assert_eq!(r, ["d5b3", "d5b7", "d5f3", "d5f7"]);
+    assert_eq!(pos.side_to_move(), Color::White, "reach doesn't change the position");
 }

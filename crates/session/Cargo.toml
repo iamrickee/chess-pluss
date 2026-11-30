@@ -6,7 +6,7 @@ edition.workspace = true
 authors.workspace = true
 
 [dependencies]
-engine = { version = "0.1.0", path = "../engine", features = ["serde"] }
+engine = { path = "../engine", features = ["serde"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 web-time = "1.1.0"

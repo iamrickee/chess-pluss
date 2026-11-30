@@ -792,7 +792,7 @@ dependencies = [
 
 [[package]]
 name = "cpu-worker"
-version = "0.1.0"
+version = "0.2.3"
 dependencies = [
  "console_error_panic_hook",
  "js-sys",
@@ -1091,7 +1091,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "0.1.0"
+version = "0.2.3"
 dependencies = [
  "serde",
  "web-time",
@@ -1565,7 +1565,7 @@ dependencies = [
 
 [[package]]
 name = "gui-egui"
-version = "0.1.0"
+version = "0.2.3"
 dependencies = [
  "eframe",
  "engine",
@@ -3290,7 +3290,7 @@ dependencies = [
 
 [[package]]
 name = "server"
-version = "0.1.0"
+version = "0.2.3"
 dependencies = [
  "axum",
  "engine",
@@ -3303,7 +3303,7 @@ dependencies = [
 
 [[package]]
 name = "session"
-version = "0.1.0"
+version = "0.2.3"
 dependencies = [
  "engine",
  "serde",
@@ -3499,7 +3499,7 @@ dependencies = [
 
 [[package]]
 name = "sprites"
-version = "0.1.0"
+version = "0.2.3"
 dependencies = [
  "engine",
  "resvg",
@@ -3805,7 +3805,7 @@ dependencies = [
 
 [[package]]
 name = "tournament"
-version = "0.1.0"
+version = "0.2.3"
 dependencies = [
  "engine",
 ]

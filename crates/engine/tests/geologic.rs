@@ -116,9 +116,18 @@ fn short_range_movement() {
     let mut pos = geologic_vs_classic("4k3/8/8/4P3/3N4/8/8/4K3 w - - 0 1");
     assert_eq!(moves_from(&mut pos, "d4"), ["d4b2", "d4b6", "d4f2", "d4f6"], "knight jumps 2 diagonally, never 1");
     let mut pos = geologic_vs_classic("4k3/8/8/8/8/8/3P4/4K3 w - - 0 1");
-    assert_eq!(moves_from(&mut pos, "d2"), ["d2d3"], "no double step");
+    assert_eq!(moves_from(&mut pos, "d2"), ["d2d3"], "no double step, no step back");
 }
 
+#[test]
+fn pawns_capture_straight_ahead_and_diagonally_forward() {
+    // Pawn d4; black knights on c5, d5, e5 ahead and c3, e3 behind.
+    let mut pos = geologic_vs_classic("4k3/8/8/2nnn3/3P4/2n1n3/8/4K3 w - - 0 1");
+    assert_eq!(moves_from(&mut pos, "d4"), ["d4c5", "d4d5", "d4e5"], "captures forward three ways, never backwards");
+    // With d5 empty it just steps.
+    let mut pos = geologic_vs_classic("4k3/8/8/8/3P4/2n1n3/8/4K3 w - - 0 1");
+    assert_eq!(moves_from(&mut pos, "d4"), ["d4d5"]);
+}
 #[test]
 fn demoted_pawn_can_promote_again() {
     let mut pos = geologic_vs_classic("4k3/1P6/8/8/8/8/8/4K3 w - - 0 1");
@@ -129,8 +138,8 @@ fn demoted_pawn_can_promote_again() {
 fn opening_position() {
     let rules = variants::matchup_by_name("Geologic", "Classic", Setup::Standard).unwrap();
     let mut pos = rules.start_position();
-    assert!(pos.to_fen().ends_with("RNBQKBNR w kq - 0 1"), "no castling for Geologic");
-    assert_eq!(perft(&mut pos, 1), 10, "8 single pawn steps + knights jumping b1-d3, g1-e3");
+    assert!(pos.to_fen().ends_with("RBNQKNBR w kq - 0 1"), "knights and bishops swapped, no castling: {}", pos.to_fen());
+    assert_eq!(perft(&mut pos, 1), 12, "8 single pawn steps + knights c1-a3, c1-e3, f1-d3, f1-h3");
     let before = pos.to_fen();
     assert!(perft(&mut pos, 3) > 0);
     assert_eq!(pos.to_fen(), before);

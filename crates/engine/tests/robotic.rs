@@ -1,6 +1,7 @@
-//! Robotic army rules. All sliders move straight only and wrap like conveyor belts:
-//! rooks sideways (A <-> H), bishops top/bottom (1 <-> 8), the queen both ways.
-//! Crossing an edge needs an empty landing square. Knights jump 1 or 2 squares diagonally.
+//! Robotic army rules. Rooks and the queen's sideways moves wrap like a conveyor belt
+//! (A <-> H); crossing an edge needs an empty landing square. Nothing else wraps.
+//! Straight moves have unlimited range; diagonal moves (bishop, queen) reach 3 squares.
+//! Knights jump 1 or 2 squares diagonally.
 //! No castling or en passant.
 
 use std::sync::Arc;
@@ -47,6 +48,13 @@ fn wrap_reaches_each_square_once_on_an_open_rank() {
 }
 
 #[test]
+fn rook_goes_the_full_way_round() {
+    // Rook f4, own pawn e4: right goes g4 h4 a4 b4 c4 d4, no cap.
+    let mut pos = robotic_vs_classic("4k3/8/8/8/4PR2/8/8/4K3 w - - 0 1");
+    let r: Vec<String> = moves_from(&mut pos, "f4").into_iter().filter(|m| m.ends_with('4')).collect();
+    assert_eq!(r, ["f4a4", "f4b4", "f4c4", "f4d4", "f4g4", "f4h4"]);
+}
+#[test]
 fn crossing_an_edge_needs_an_empty_landing_square() {
     // Rook g4, own pawn f4 blocks the direct path left; enemy knight on a4 sits right
     // across the edge. No wrap capture.
@@ -70,31 +78,51 @@ fn attacks_follow_the_same_rules() {
 }
 
 #[test]
-fn rooks_wrap_sideways_only_bishops_top_bottom_only() {
+fn rooks_wrap_sideways_only_bishops_reach_three() {
     // Rook d2 with its own pawn on d3: no vertical wrap (can't go d1 -> d8).
     let mut pos = robotic_vs_classic("4k3/8/8/8/8/3P4/3R4/4K3 w - - 0 1");
     assert!(!has_move(&mut pos, "d2d8"));
-    // Bishop d2 (own pawn d3 above) moves straight, wraps 1 -> 8, landing on empty d8.
+    // Bishop d2: diagonal only, 3 squares, never straight, no wrap.
     let mut pos = robotic_vs_classic("4k3/8/8/8/8/3P4/3B4/4K3 w - - 0 1");
-    assert!(has_move(&mut pos, "d2d1"));
-    assert!(has_move(&mut pos, "d2d8"), "down off rank 1, landing on d8");
-    assert!(has_move(&mut pos, "d2a2") && !has_move(&mut pos, "d2e3"), "straight, never diagonal");
-    // Bishop on h2 (own pawn g2 blocks the direct path) can't wrap sideways to a2.
-    let mut pos = robotic_vs_classic("4k3/8/8/8/8/8/6PB/4K3 w - - 0 1");
-    assert!(!has_move(&mut pos, "h2a2"));
+    assert!(has_move(&mut pos, "d2g5") && !has_move(&mut pos, "d2h6") && has_move(&mut pos, "d2a5") && has_move(&mut pos, "d2c1"));
+    let mut pos = robotic_vs_classic("4k3/8/8/8/8/8/8/B3K3 w - - 0 1");
+    assert!(has_move(&mut pos, "a1d4") && !has_move(&mut pos, "a1e5"), "3 squares, not 4");
+    assert!(!has_move(&mut pos, "d2d1") && !has_move(&mut pos, "d2a2"), "never straight");
+    // Bishop h3 can't wrap diagonally to a4.
+    let mut pos = robotic_vs_classic("4k3/8/8/8/8/7B/8/4K3 w - - 0 1");
+    assert!(!has_move(&mut pos, "h3a4"));
 }
 
 #[test]
-fn queen_moves_straight_and_wraps_both_ways() {
+fn queen_wraps_sideways_and_reaches_three_diagonally() {
+    let mut pos = robotic_vs_classic("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1");
+    assert!(has_move(&mut pos, "a1d4") && !has_move(&mut pos, "a1e5"), "3 squares diagonally");
+    assert!(has_move(&mut pos, "a1a8"), "unlimited straight");
+    // Queen e4, own pawn d4: going right wraps f4 g4 h4 -> a4 b4 c4.
+    let mut pos = robotic_vs_classic("4k3/8/8/8/3PQ3/8/8/4K3 w - - 0 1");
+    assert!(has_move(&mut pos, "e4a4") && has_move(&mut pos, "e4c4"), "sideways wrap");
+    // Diagonals don't wrap: from h3, up-right would come back on a4.
     let mut pos = robotic_vs_classic("4k3/8/8/8/8/7Q/8/4K3 w - - 0 1");
-    assert!(has_move(&mut pos, "h3a3"), "sideways wrap");
-    assert!(has_move(&mut pos, "h3h8") && has_move(&mut pos, "h3h1"));
-    assert!(!has_move(&mut pos, "h3g4"), "no diagonals");
-    // Down from h1 wraps to h8 (landing on an empty square).
-    let mut pos = robotic_vs_classic("4k3/8/8/8/8/8/8/4K2Q w - - 0 1");
-    assert!(has_move(&mut pos, "h1h8"));
+    assert!(!has_move(&mut pos, "h3a4"));
+    // No vertical wrap: from h1 with own pawn h2, no way to h8.
+    let mut pos = robotic_vs_classic("4k3/8/8/8/8/8/7P/4K2Q w - - 0 1");
+    assert!(!has_move(&mut pos, "h1h8"));
 }
-
+#[test]
+fn wrapping_range_cap_counts_across_the_edge() {
+    // A custom rook capped at 3: from f4 (own pawn on e4) it goes g4, h4, a4 (wrap) and stops.
+    use engine::rules::{MoveMode::Both, PieceDef, orthogonal};
+    let mut army = variants::robotic_army();
+    for p in &mut army.pieces {
+        if p.symbol == 'R' {
+            *p = PieceDef::new("Rook", 'R', 500).wrapping_rider(orthogonal(), Some(3), true, false, Both);
+        }
+    }
+    let rules = variants::matchup(army, variants::classic_army(), Setup::Standard).unwrap();
+    let mut pos = Position::from_fen(rules, "4k3/8/8/8/4PR2/8/8/4K3 w - - 0 1").unwrap();
+    let r: Vec<String> = moves_from(&mut pos, "f4").into_iter().filter(|m| m.ends_with('4')).collect();
+    assert_eq!(r, ["f4a4", "f4g4", "f4h4"]);
+}
 #[test]
 fn knight_jumps_one_or_two_diagonally() {
     // Own pawn on e5 doesn't block the jump to f6.
@@ -102,7 +130,6 @@ fn knight_jumps_one_or_two_diagonally() {
     let n = moves_from(&mut pos, "d4");
     assert!(n.contains(&"d4f6".to_string()), "jumps 2 squares diagonally");
     assert!(!n.contains(&"d4g7".to_string()), "not 3");
-    assert!(!n.contains(&"d4e6".to_string()), "no classic knight jump");
     assert!(!n.contains(&"d4e6".to_string()), "no classic knight jump");
     assert_eq!(n.len(), 7, "{n:?}");
 }

@@ -25,11 +25,11 @@ pub enum Movement {
         dirs: Vec<(i8, i8)>,
         min: u8,
         max: Option<u8>,
-        /// May pass over one blocking piece (either colour) per move, provided the square
+        /// May pass over one blocking piece per move (see [`Hop`]), provided the square
         /// directly behind it is empty to land on; it then keeps sliding and may capture.
         /// Everything counts towards `max`.
         #[cfg_attr(feature = "serde", serde(default))]
-        hop: bool,
+        hop: Hop,
         /// Moves wrap around the side edges (file A <-> last file), like a conveyor belt.
         /// Crossing an edge requires an empty landing square on the far side; the slide
         /// then continues normally (and may capture further on).
@@ -116,14 +116,32 @@ pub struct PieceDef {
     /// the last square before contact.
     #[cfg_attr(feature = "serde", serde(default))]
     pub armour: Option<char>,
+    /// Respawn: when this piece is captured, a piece of this symbol (same army) rises
+    /// on the capture square's file, on the owner's second rank, if that square is
+    /// empty after the capture. Otherwise the piece is simply gone.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub respawn: Option<char>,
     /// Conversion: enemy pieces this piece captures change sides instead of being
     /// removed (they become this army's piece with the same symbol, if it has one).
     #[cfg_attr(feature = "serde", serde(default))]
     pub converts: Option<Conversion>,
-    /// Symbols of enemy pieces this piece may not capture (e.g. undead pawns can't
-    /// take pawns).
+    /// Symbols of enemy pieces this piece may not capture (unused by the built-in
+    /// armies; kept as a design lever).
     #[cfg_attr(feature = "serde", serde(default))]
     pub cannot_capture: Vec<char>,
+}
+
+/// Which blocking pieces a hopping slider may pass over (one per move).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Hop {
+    /// No hopping: an ordinary slider.
+    #[default]
+    No,
+    /// May pass over a piece of either colour.
+    Any,
+    /// May pass over its own pieces only.
+    Own,
 }
 
 /// What happens to a converting piece after it converts its victim.
@@ -149,6 +167,7 @@ impl PieceDef {
             promotion: None,
             resets_move_clock: false,
             armour: None,
+            respawn: None,
             converts: None,
             cannot_capture: Vec::new(),
         }
@@ -170,7 +189,7 @@ impl PieceDef {
 
     pub fn rider(self, dirs: Vec<(i8, i8)>, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: None, hop: false, wrap: false, wrap_ranks: false },
+            movement: Movement::Ride { dirs, min: 1, max: None, hop: Hop::No, wrap: false, wrap_ranks: false },
             mode,
             condition: Condition::Always,
             creates_ep: false,
@@ -179,28 +198,30 @@ impl PieceDef {
 
     pub fn limited_rider(self, dirs: Vec<(i8, i8)>, max: u8, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: false, wrap: false, wrap_ranks: false },
+            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: Hop::No, wrap: false, wrap_ranks: false },
             mode,
             condition: Condition::Always,
             creates_ep: false,
         })
     }
 
-    /// Range-limited slider that can hop over a single blocking piece (see [`Movement::Ride`]).
-    pub fn hopping_rider(self, dirs: Vec<(i8, i8)>, max: u8, mode: MoveMode) -> Self {
+    /// Range-limited slider that can hop over a single blocking piece of the kind `hop`
+    /// allows (see [`Movement::Ride`]).
+    pub fn hopping_rider(self, dirs: Vec<(i8, i8)>, max: u8, hop: Hop, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop: true, wrap: false, wrap_ranks: false },
+            movement: Movement::Ride { dirs, min: 1, max: Some(max), hop, wrap: false, wrap_ranks: false },
             mode,
             condition: Condition::Always,
             creates_ep: false,
         })
     }
 
-    /// Unlimited slider that wraps around the side edges (`files`) and/or the top and
-    /// bottom edges (`ranks`). See [`Movement::Ride`] for the landing rule.
-    pub fn wrapping_rider(self, dirs: Vec<(i8, i8)>, files: bool, ranks: bool, mode: MoveMode) -> Self {
+    /// Slider (range `max`, or unlimited) that wraps around the side edges (`files`)
+    /// and/or the top and bottom edges (`ranks`). See [`Movement::Ride`] for the
+    /// landing rule.
+    pub fn wrapping_rider(self, dirs: Vec<(i8, i8)>, max: Option<u8>, files: bool, ranks: bool, mode: MoveMode) -> Self {
         self.rule(MoveRule {
-            movement: Movement::Ride { dirs, min: 1, max: None, hop: false, wrap: files, wrap_ranks: ranks },
+            movement: Movement::Ride { dirs, min: 1, max, hop: Hop::No, wrap: files, wrap_ranks: ranks },
             mode,
             condition: Condition::Always,
             creates_ep: false,
@@ -229,6 +250,12 @@ impl PieceDef {
 
     pub fn resets_move_clock(mut self) -> Self {
         self.resets_move_clock = true;
+        self
+    }
+
+    /// See [`PieceDef::respawn`].
+    pub fn respawns(mut self, as_symbol: char) -> Self {
+        self.respawn = Some(as_symbol.to_ascii_uppercase());
         self
     }
 
@@ -344,6 +371,8 @@ pub struct KindInfo {
     pub promo_rank: Option<u8>,
     /// Resolved armour: what this piece is demoted to when captured.
     pub demote_to: Option<PieceKind>,
+    /// Resolved respawn: what rises on the owner's second rank when this is captured.
+    pub respawn_as: Option<PieceKind>,
     /// The piece with the same symbol in the other army (what a converting enemy
     /// turns this piece into).
     pub counterpart: Option<PieceKind>,
@@ -403,6 +432,7 @@ impl Ruleset {
                     promotions: Vec::new(),
                     promo_rank: None,
                     demote_to: None,
+                    respawn_as: None,
                     counterpart: None,
                 });
             }
@@ -436,6 +466,17 @@ impl Ruleset {
                 return Err(format!("armour demotion target {sym} must not itself be armoured"));
             }
             kinds[i].demote_to = Some(k);
+        }
+        // Resolve respawn targets within each army.
+        for i in 0..kinds.len() {
+            let color = kinds[i].color;
+            let Some(sym) = kinds[i].def.respawn else { continue };
+            let k = army_kinds[color.index()]
+                .iter()
+                .copied()
+                .find(|&k| kinds[k as usize].def.symbol == sym)
+                .ok_or_else(|| format!("respawn target {sym} not in army"))?;
+            kinds[i].respawn_as = Some(k);
         }
         // Counterparts across armies (for conversion).
         for i in 0..kinds.len() {

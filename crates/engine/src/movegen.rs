@@ -101,9 +101,16 @@ impl Position {
                                     cur = to;
                                     continue;
                                 }
-                                // Blocked. A hopping piece may pass this one piece if the square
-                                // directly behind it is empty to land on, then keep sliding.
-                                if !*hop || hopped {
+                                // Blocked. A hopping piece may pass this one piece (if `hop`
+                                // allows its colour) when the square directly behind it is
+                                // empty to land on, then keep sliding.
+                                let blocker_is_ours = self.board[to as usize].is_some_and(|p| p.color == us);
+                                let may_hop = match hop {
+                                    Hop::No => false,
+                                    Hop::Any => true,
+                                    Hop::Own => blocker_is_ours,
+                                };
+                                if !may_hop || hopped {
                                     break;
                                 }
                                 hopped = true;
@@ -178,13 +185,18 @@ impl Position {
                     if info.def.cannot_capture.contains(&tinfo.def.symbol) {
                         return;
                     }
-                    if tinfo.demote_to.is_some() {
-                        // Armour: the target is demoted instead of captured and the
-                        // attacker stops on the square before contact. (Armour beats
-                        // conversion.)
-                        out.push(Move::new(from, to, MoveFlag::Strike { bounce: before }));
-                    } else if info.def.converts.is_some() && tinfo.counterpart.is_some() && !tinfo.def.royal {
+                    if info.def.converts.is_some()
+                        && tinfo.counterpart.is_some()
+                        && !tinfo.def.royal
+                        && tinfo.def.symbol != info.def.symbol
+                    {
+                        // Conversion takes the whole piece, armour or not. (Taking its
+                        // own kind, e.g. pawn takes pawn, is a plain capture.)
                         out.push(Move::new(from, to, MoveFlag::Convert));
+                    } else if tinfo.demote_to.is_some() {
+                        // Armour: the target is demoted instead of captured and the
+                        // attacker stops on the square before contact.
+                        out.push(Move::new(from, to, MoveFlag::Strike { bounce: before }));
                     } else {
                         self.push_with_promotions(from, to, info, out);
                     }

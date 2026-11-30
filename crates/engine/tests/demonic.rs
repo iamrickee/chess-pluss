@@ -1,5 +1,5 @@
 //! Demonic army rules: a standard roster that may, once per game, move twice in a row
-//! (the king is turned upside down to announce it). Not while in check; the first of
+//! (the king is turned upside down to announce it). Sliders reach at most 3 squares. Not while in check; the first of
 //! the two moves may not give check. Pawns never promote. No castling, no en passant.
 
 use std::sync::Arc;
@@ -83,28 +83,28 @@ fn not_allowed_while_in_check() {
 
 #[test]
 fn first_move_may_not_give_check_but_the_second_may() {
-    let mut pos = demonic_vs_classic("4k3/8/8/8/8/8/8/R3K3 w - - 0 1");
-    assert!(has_move(&mut pos, "a1a8"), "a normal check is fine");
-    assert!(!has_move(&mut pos, "a1a8*"), "a double move can't start with a check");
-    play(&mut pos, "a1a7*");
+    let mut pos = demonic_vs_classic("3k4/8/8/R7/8/8/8/4K3 w - - 0 1");
+    assert!(has_move(&mut pos, "a5a8"), "a normal check is fine");
+    assert!(!has_move(&mut pos, "a5a8*"), "a double move can't start with a check");
+    play(&mut pos, "a5a7*");
     play(&mut pos, "a7a8"); // the second move gives check
     assert!(pos.in_check(Color::Black));
 }
 
 #[test]
 fn same_piece_can_capture_twice() {
-    // Queen takes the knight on a4, then the one on h4. Black's king is on g8, out of
+    // Queen takes the knight on a4, then the one on d4. Black's king is on g8, out of
     // the queen's lines from a4, so the first capture is not a check.
-    let mut pos = demonic_vs_classic("6k1/8/8/8/n6n/8/8/3QK3 w - - 0 1");
+    let mut pos = demonic_vs_classic("6k1/8/8/8/n2n4/8/8/3QK3 w - - 0 1");
     play(&mut pos, "d1a4*");
-    play(&mut pos, "a4h4");
-    assert_eq!(pos.to_fen().split(' ').next().unwrap(), "6k1/8/8/8/7Q/8/8/4K3");
+    play(&mut pos, "a4d4");
+    assert_eq!(pos.to_fen().split(' ').next().unwrap(), "6k1/8/8/8/3Q4/8/8/4K3");
 }
 
 #[test]
 fn cpu_uses_the_double_move_to_mate() {
     // Knight steps off the e-file (no check), then Re8 is back-rank mate.
-    let mut pos = demonic_vs_classic("7k/6pp/8/8/4N3/8/8/4R1K1 w - - 0 1");
+    let mut pos = demonic_vs_classic("7k/4N1pp/4R3/8/8/8/8/6K1 w - - 0 1");
     let stop = AtomicBool::new(false);
     let res = search::search(&pos, &SearchLimits { max_depth: 4, ..Default::default() }, &stop);
     let m = res.best_move.unwrap();

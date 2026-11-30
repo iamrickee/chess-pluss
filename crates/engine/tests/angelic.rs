@@ -1,6 +1,6 @@
-//! Angelic army rules: queen/rook/bishop pass over one blocker per move if the square
-//! directly behind it is empty, then keep sliding (and may capture); range 5.
-//! No castling, no en passant (those are Traditional's).
+//! Angelic army rules: queen/rook/bishop pass over one of their own pieces per move if
+//! the square directly behind it is empty, then keep sliding (and may capture); range 4.
+//! Pawns have no double step. No castling, no en passant (those are Traditional's).
 
 use std::sync::Arc;
 
@@ -27,9 +27,21 @@ fn has_move(pos: &mut Position, uci: &str) -> bool {
 
 #[test]
 fn hop_then_attack_through_the_blocker() {
-    // Pawn on d6, king on d8, rook on d4: the rook passes d6, lands on d7, reaches d8.
-    let pos = angelic_vs_classic("3k4/8/3p4/8/3R4/8/8/4K3 b - - 0 1");
+    // Own pawn on d6, king on d8, rook on d4: the rook passes d6, lands on d7, reaches d8.
+    let pos = angelic_vs_classic("3k4/8/3P4/8/3R4/8/8/4K3 b - - 0 1");
     assert!(pos.in_check(Color::Black));
+    // An enemy pawn on d6 can't be hopped, so it blocks the check.
+    let pos = angelic_vs_classic("3k4/8/3p4/8/3R4/8/8/4K3 b - - 0 1");
+    assert!(!pos.in_check(Color::Black));
+}
+
+#[test]
+fn enemy_pieces_cannot_be_hopped() {
+    // Rook d4, black pawn d6: capture it, but no hop to d7 or d8.
+    let mut pos = angelic_vs_classic("3r3k/8/3p4/8/3R4/8/8/4K3 w - - 0 1");
+    assert!(has_move(&mut pos, "d4d6"));
+    assert!(!has_move(&mut pos, "d4d7"));
+    assert!(!has_move(&mut pos, "d4d8"));
 }
 
 #[test]
@@ -44,8 +56,8 @@ fn no_landing_square_no_hop() {
 
 #[test]
 fn hop_lands_then_slides_and_captures() {
-    // Rook d4, black pawn d6, black rook d8: land on d7, or continue and capture d8.
-    let mut pos = angelic_vs_classic("3r3k/8/3p4/8/3R4/8/8/4K3 w - - 0 1");
+    // Rook d4, own pawn d6, black rook d8: land on d7, or continue and capture d8.
+    let mut pos = angelic_vs_classic("3r3k/8/3P4/8/3R4/8/8/4K3 w - - 0 1");
     assert!(has_move(&mut pos, "d4d7"));
     assert!(has_move(&mut pos, "d4d8"), "capture after the hop");
 }
@@ -60,14 +72,16 @@ fn only_one_hop_per_move() {
 }
 
 #[test]
-fn blocking_only_works_next_to_the_king() {
-    // Rook c8 checks the king on h8 (5 squares). Black knight on f6.
-    let mut pos = angelic_vs_classic("2R4k/8/5n2/8/8/8/8/4K3 b - - 0 1");
+fn enemy_blocks_work_but_own_pieces_dont_shield() {
+    // Rook d8 checks the king on h8 (4 squares). A black knight can block anywhere,
+    // since the rook can't hop enemy pieces.
+    let mut pos = angelic_vs_classic("3R3k/8/5n2/8/8/8/8/4K3 b - - 0 1");
     assert!(pos.in_check(Color::Black));
-    // Blocking on e8 fails: the rook hops it (f8 is empty) and still reaches h8.
-    assert!(!has_move(&mut pos, "f6e8"));
-    // Blocking on g8, right in front of the king, leaves no landing square: legal.
+    assert!(has_move(&mut pos, "f6e8"));
     assert!(has_move(&mut pos, "f6g8"));
+    // A white knight on e8 doesn't shield the king: the rook hops it (f8 empty).
+    let pos = angelic_vs_classic("3RN2k/8/8/8/8/8/8/4K3 b - - 0 1");
+    assert!(pos.in_check(Color::Black));
 }
 
 #[test]
@@ -75,24 +89,25 @@ fn range_limit_applies_to_slides_hops_and_attacks() {
     // a8 to h8 is 7 squares: out of range, no check.
     let pos = angelic_vs_classic("R6k/8/8/8/8/8/8/4K3 b - - 0 1");
     assert!(!pos.in_check(Color::Black));
-    // Empty a-file: rook a1 reaches a6 (5 squares) but not a7.
+    // Empty a-file: rook a1 reaches a5 (4 squares) but not a6.
     let mut pos = angelic_vs_classic("7k/8/8/8/8/8/8/R3K3 w - - 0 1");
-    assert!(has_move(&mut pos, "a1a6"));
-    assert!(!has_move(&mut pos, "a1a7"));
-    // Hopping counts towards range: blocker a5, land a6 (5) ok, a7 (6) not.
-    let mut pos = angelic_vs_classic("7k/8/8/p7/8/8/8/R3K3 w - - 0 1");
-    assert!(has_move(&mut pos, "a1a6"));
-    assert!(!has_move(&mut pos, "a1a7"));
+    assert!(has_move(&mut pos, "a1a5"));
+    assert!(!has_move(&mut pos, "a1a6"));
+    // Hopping counts towards range: own blocker a4, land a5 (4) ok, a6 (5) not.
+    let mut pos = angelic_vs_classic("7k/8/8/8/P7/8/8/R3K3 w - - 0 1");
+    assert!(has_move(&mut pos, "a1a5"));
+    assert!(!has_move(&mut pos, "a1a6"));
 }
 
 #[test]
 fn opening_position_move_count() {
-    // 20 normal moves + 27 hops over own pieces (range 5, so nothing reaches rank 7):
-    // Ra1: a3 a4 a5 a6 (4), Rh1: 4, Bc1: a3 | e3 f4 g5 h6 (5),
-    // Bf1: d3 c4 b5 a6 | h3 (5), Qd1: d3-d6 | b3 a4 | f3 g4 h5 (9).
+    // 12 normal moves (8 single pawn steps, no double step + 4 knight jumps)
+    // + 22 hops over own pieces (range 4, so nothing passes rank 5):
+    // Ra1: a3 a4 a5 (3), Rh1: 3, Bc1: a3 | e3 f4 g5 (4),
+    // Bf1: d3 c4 b5 | h3 (4), Qd1: d3-d5 | b3 a4 | f3 g4 h5 (8).
     let rules = variants::matchup_by_name("Angelic", "Classic", Setup::Standard).unwrap();
     let mut pos = rules.start_position();
-    assert_eq!(perft(&mut pos, 1), 47);
+    assert_eq!(perft(&mut pos, 1), 34);
     let before = pos.to_fen();
     let n = perft(&mut pos, 3);
     assert!(n > 8_902, "more than standard chess (8,902): {n}");

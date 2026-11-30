@@ -58,6 +58,8 @@ pub(crate) struct Undo {
     mv: Move,
     moved: Piece,
     captured: Option<(Piece, Sq)>,
+    /// Square where a captured piece's respawn rose, if any.
+    respawned: Option<Sq>,
     ep: Option<EpInfo>,
     halfmove: u32,
     unmoved: SqSet,
@@ -399,6 +401,7 @@ impl Position {
             mv: m,
             moved,
             captured: None,
+            respawned: None,
             ep: self.ep,
             halfmove: self.halfmove,
             unmoved: self.unmoved,
@@ -476,6 +479,23 @@ impl Position {
                 };
                 self.board[m.to as usize] = Some(placed);
                 h ^= z.piece(placed, m.to);
+                // Respawn: the captured piece rises again on its owner's second rank,
+                // same file, if that square is empty.
+                if let Some((c, cap_sq)) = undo.captured
+                    && let Some(kind) = self.rules.piece(c.kind).respawn_as
+                {
+                    let rank = match c.color {
+                        Color::White => 1,
+                        Color::Black => self.rules.spec.height - 2,
+                    };
+                    let grave = self.rules.square(self.rules.file(cap_sq), rank);
+                    if self.board[grave as usize].is_none() {
+                        let risen = Piece { kind, color: c.color };
+                        self.board[grave as usize] = Some(risen);
+                        h ^= z.piece(risen, grave);
+                        undo.respawned = Some(grave);
+                    }
+                }
                 if let MoveFlag::DoubleStep { passed } = m.flag {
                     self.ep = Some(EpInfo { target: passed, victim: m.to });
                     h ^= z.ep[passed as usize];
@@ -538,6 +558,9 @@ impl Position {
                 }
             }
             _ => {
+                if let Some(grave) = u.respawned {
+                    self.board[grave as usize] = None;
+                }
                 self.board[m.to as usize] = None;
                 self.board[m.from as usize] = Some(u.moved);
                 if let Some((c, sq)) = u.captured {
@@ -621,7 +644,12 @@ impl Position {
                                 }
                                 // A hopper can pass this piece only if it lands on an empty
                                 // square right behind it (i.e. we walked over one to get here).
-                                if *hop && !hopped && empty_run >= 1 {
+                                let may_hop = match hop {
+                                    Hop::No => false,
+                                    Hop::Any => true,
+                                    Hop::Own => p.color == by,
+                                };
+                                if may_hop && !hopped && empty_run >= 1 {
                                     hopped = true;
                                     empty_run = 0;
                                     continue;

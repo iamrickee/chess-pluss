@@ -71,7 +71,7 @@ fn pawn(promotions: &[char]) -> PieceDef {
     PieceDef::new("Pawn", 'P', 100)
         .leaper(vec![(0, 1)], MoveOnly)
         .rule(MoveRule {
-            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: false, wrap: false, wrap_ranks: false },
+            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: Hop::No, wrap: false, wrap_ranks: false },
             mode: MoveOnly,
             condition: Condition::OnRank(1),
             creates_ep: true,
@@ -104,23 +104,29 @@ pub fn classic_army() -> Army {
 }
 
 /// How far Angelic sliders reach, including hops.
-pub const ANGELIC_RANGE: u8 = 5;
+pub const ANGELIC_RANGE: u8 = 4;
 
-/// Angelic: queen, rook and bishop may pass over one blocking piece (either colour) per
+/// Angelic: queen, rook and bishop may pass over one of their own pieces per
 /// move if the square directly behind it is empty, then keep sliding and may capture.
-/// Drawback: those pieces reach at most [`ANGELIC_RANGE`] squares. No castling and no
+/// Drawback: those pieces reach at most [`ANGELIC_RANGE`] squares, and pawns have no
+/// double step. No castling and no
 /// en passant (those are Traditional's).
 pub fn angelic_army() -> Army {
     Army {
         name: "Angelic".into(),
         pieces: vec![
             king(),
-            PieceDef::new("Queen", 'Q', 900).hopping_rider(all_directions(), ANGELIC_RANGE, Both),
+            PieceDef::new("Queen", 'Q', 900).hopping_rider(all_directions(), ANGELIC_RANGE, Hop::Own, Both),
             PieceDef::new("Rook", 'R', 500)
-                .hopping_rider(orthogonal(), ANGELIC_RANGE, Both),
-            PieceDef::new("Bishop", 'B', 330).hopping_rider(diagonal(), ANGELIC_RANGE, Both),
+                .hopping_rider(orthogonal(), ANGELIC_RANGE, Hop::Own, Both),
+            PieceDef::new("Bishop", 'B', 330).hopping_rider(diagonal(), ANGELIC_RANGE, Hop::Own, Both),
             knight(),
-            pawn(&['Q', 'R', 'B', 'N']),
+            // No double step.
+            PieceDef::new("Pawn", 'P', 100)
+                .leaper(vec![(0, 1)], MoveOnly)
+                .leaper(vec![(-1, 1), (1, 1)], CaptureOnly)
+                .promotes(None, &['Q', 'R', 'B', 'N'])
+                .resets_move_clock(),
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),
@@ -128,19 +134,26 @@ pub fn angelic_army() -> Army {
     }
 }
 
-/// Robotic: an all-straight-line army whose sliders wrap around the board edges like
-/// conveyor belts. Rooks wrap sideways (file A <-> H), bishops move straight (not
-/// diagonally) and wrap top/bottom (rank 1 <-> 8), the queen moves straight and wraps
-/// both ways. Crossing an edge needs an empty landing square. Knights are the only
-/// diagonal piece: it jumps 1 or 2 squares diagonally. No castling, no en passant.
+/// How far Robotic diagonal moves (bishop, queen) reach.
+pub const ROBOTIC_DIAGONAL_RANGE: u8 = 3;
+
+/// Robotic: mobile machines on a horizontal conveyor belt. Rooks and the queen's
+/// sideways moves wrap around the side edges (file A <-> H); crossing an edge needs an
+/// empty landing square. Nothing wraps vertically or diagonally. Straight moves have
+/// unlimited range; diagonal moves (bishop, queen) reach at most
+/// [`ROBOTIC_DIAGONAL_RANGE`] squares. Knights jump 1 or 2 squares diagonally.
+/// No castling, no en passant.
 pub fn robotic_army() -> Army {
     Army {
         name: "Robotic".into(),
         pieces: vec![
             king(),
-            PieceDef::new("Queen", 'Q', 650).wrapping_rider(orthogonal(), true, true, Both),
-            PieceDef::new("Rook", 'R', 525).wrapping_rider(orthogonal(), true, false, Both),
-            PieceDef::new("Bishop", 'B', 525).wrapping_rider(orthogonal(), false, true, Both),
+            PieceDef::new("Queen", 'Q', 880)
+                .wrapping_rider(vec![(1, 0), (-1, 0)], None, true, false, Both)
+                .rider(vec![(0, 1), (0, -1)], Both)
+                .limited_rider(diagonal(), ROBOTIC_DIAGONAL_RANGE, Both),
+            PieceDef::new("Rook", 'R', 520).wrapping_rider(orthogonal(), None, true, false, Both),
+            PieceDef::new("Bishop", 'B', 290).limited_rider(diagonal(), ROBOTIC_DIAGONAL_RANGE, Both),
             PieceDef::new("Knight", 'N', 270).leaper([diagonal(), symmetric(2, 2)].concat(), Both),
             pawn(&['Q', 'R', 'B', 'N']),
         ],
@@ -151,15 +164,17 @@ pub fn robotic_army() -> Army {
 }
 
 /// Geologic: slow, armoured golems. Queen, rook and bishop reach at most 2 squares;
-/// the knight jumps exactly 2 squares diagonally (over anything in between); pawns have no double step. Armour: when an
+/// the knight jumps exactly 2 squares diagonally (over anything in between); pawns have no
+/// double step but capture straight ahead as well as diagonally forward. Armour: when an
 /// enemy captures a geologic queen, rook, bishop or knight, it is demoted to a
 /// geologic pawn instead of removed, and the attacker bounces back to the last square
 /// before contact (leapers stay where they were). Demoted pawns can promote again.
 /// The king and pawns are unarmoured. No castling, no en passant.
 pub fn geologic_army() -> Army {
+    // Geologic pawns step forward, and capture forward: straight ahead or diagonally.
     let pawn = PieceDef::new("Pawn", 'P', 100)
         .leaper(vec![(0, 1)], MoveOnly)
-        .leaper(vec![(-1, 1), (1, 1)], CaptureOnly)
+        .leaper(vec![(-1, 1), (0, 1), (1, 1)], CaptureOnly)
         .promotes(None, &['Q', 'R', 'B', 'N'])
         .resets_move_clock();
     Army {
@@ -173,39 +188,34 @@ pub fn geologic_army() -> Army {
             pawn,
         ],
         win_conditions: vec![WinCondition::Checkmate],
-        setup_swaps: Vec::new(),
+        // Knights and bishops trade places (R B N Q K N B R), so each knight has two
+        // opening jumps (c1-a3, c1-e3) instead of one.
+        setup_swaps: vec![('N', 'B'), ('B', 'N')],
         double_move: false,
     }
 }
 
-/// Undead: a normal roster with limits, plus vampire pawns. Queen, rook and bishop
-/// reach at most 3 squares; the knight and king are normal (the king captures
-/// normally, so checkmate works as usual). Undead pawns cannot capture pawns; when
-/// one captures any other piece it transforms into the undead piece with the same
-/// symbol on that square. Undead pawns never promote (transforming is their way up).
-/// Armour beats conversion. No castling, no en passant.
+
+/// How far Undead sliders reach (separate so they can be tuned independently).
+pub const UNDEAD_QUEEN_RANGE: u8 = 5;
+pub const UNDEAD_ROOK_RANGE: u8 = 5;
+pub const UNDEAD_BISHOP_RANGE: u8 = 5;
+
+/// Undead: the restless dead. Queen, rook and bishop reach at most 5 squares; the
+/// knight, king and pawns are normal (pawns promote, no en passant). Respawn: when any
+/// undead piece other than the king or a pawn is captured, an undead pawn rises on that file's
+/// second rank (the undead side's), if the square is empty; otherwise it stays dead.
+/// No castling, no en passant.
 pub fn undead_army() -> Army {
-    let undead_pawn = PieceDef::new("Pawn", 'P', 100)
-        .leaper(vec![(0, 1)], MoveOnly)
-        .rule(MoveRule {
-            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: false, wrap: false, wrap_ranks: false },
-            mode: MoveOnly,
-            condition: Condition::OnRank(1),
-            creates_ep: true,
-        })
-        .leaper(vec![(-1, 1), (1, 1)], CaptureOnly)
-        .resets_move_clock()
-        .converts(Conversion::Transform)
-        .cannot_capture(&['P']);
     Army {
         name: "Undead".into(),
         pieces: vec![
             king(),
-            PieceDef::new("Queen", 'Q', 700).limited_rider(all_directions(), 3, Both),
-            PieceDef::new("Rook", 'R', 380).limited_rider(orthogonal(), 3, Both),
-            PieceDef::new("Bishop", 'B', 260).limited_rider(diagonal(), 3, Both),
-            PieceDef::new("Knight", 'N', 300).leaper(symmetric(1, 2), Both),
-            undead_pawn,
+            PieceDef::new("Queen", 'Q', 820).limited_rider(all_directions(), UNDEAD_QUEEN_RANGE, Both).respawns('P'),
+            PieceDef::new("Rook", 'R', 450).limited_rider(orthogonal(), UNDEAD_ROOK_RANGE, Both).respawns('P'),
+            PieceDef::new("Bishop", 'B', 310).limited_rider(diagonal(), UNDEAD_BISHOP_RANGE, Both).respawns('P'),
+            PieceDef::new("Knight", 'N', 300).leaper(symmetric(1, 2), Both).respawns('P'),
+            pawn(&['Q', 'R', 'B', 'N']),
         ],
         win_conditions: vec![WinCondition::Checkmate],
         setup_swaps: Vec::new(),
@@ -213,16 +223,19 @@ pub fn undead_army() -> Army {
     }
 }
 
+/// How far Demonic sliders reach (test nerf).
+pub const DEMONIC_RANGE: u8 = 3;
+
 /// Demonic: a standard roster that can, once per game, move twice in a row (the
 /// player turns the king upside down to announce it; it stays that way). Not allowed
 /// while in check, and the first of the two moves may not give check; either move may
 /// capture and the same piece may move both times. Drawback: pawns never promote.
-/// No castling, no en passant.
+/// Queen, rook and bishop reach at most [`DEMONIC_RANGE`] squares. No castling, no en passant.
 pub fn demonic_army() -> Army {
     let demonic_pawn = PieceDef::new("Pawn", 'P', 100)
         .leaper(vec![(0, 1)], MoveOnly)
         .rule(MoveRule {
-            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: false, wrap: false, wrap_ranks: false },
+            movement: Movement::Ride { dirs: vec![(0, 1)], min: 2, max: Some(2), hop: Hop::No, wrap: false, wrap_ranks: false },
             mode: MoveOnly,
             condition: Condition::OnRank(1),
             creates_ep: true,
@@ -233,9 +246,10 @@ pub fn demonic_army() -> Army {
         name: "Demonic".into(),
         pieces: vec![
             king(),
-            PieceDef::new("Queen", 'Q', 900).rider(all_directions(), Both),
-            PieceDef::new("Rook", 'R', 500).rider(orthogonal(), Both),
-            PieceDef::new("Bishop", 'B', 330).rider(diagonal(), Both),
+            // Test nerf: sliders reach at most DEMONIC_RANGE squares.
+            PieceDef::new("Queen", 'Q', 750).limited_rider(all_directions(), DEMONIC_RANGE, Both),
+            PieceDef::new("Rook", 'R', 420).limited_rider(orthogonal(), DEMONIC_RANGE, Both),
+            PieceDef::new("Bishop", 'B', 280).limited_rider(diagonal(), DEMONIC_RANGE, Both),
             knight(),
             demonic_pawn,
         ],

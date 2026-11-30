@@ -140,11 +140,11 @@ Pieces without art fall back to a lettered token, so new pieces are playable bef
 - [x] Standard chess and Chess960
 - [x] Alpha-beta search with CPU difficulty levels
 - [x] Frontend-agnostic session layer and 2D test GUI
-- [x] First custom army: **Angelic** (sliders pass one blocker if they can land behind it; range 5 squares)
-- [x] **Robotic** (straight-line sliders that wrap around the board edges; diagonal knights)
-- [x] **Geologic** (short-range armoured golems: hits demote pieces to pawns and bounce the attacker back)
-- [x] **Undead** (vampire pawns: capturing a piece transforms the pawn into it; pawns can't take pawns or promote)
-- [x] **Demonic** (once per game, turn the king upside down and move twice; pawns never promote)
+- [x] First custom army: **Angelic** (sliders hop one of their own pieces if they can land behind it; range 4 squares; pawns have no double step)
+- [x] **Robotic** (rooks and the queen's sideways moves wrap around the side edges; straight moves unlimited, diagonal moves (bishop, queen) 3 squares; diagonal knights)
+- [x] **Geologic** (short-range armoured golems: hits demote pieces to pawns and bounce the attacker back; pawns capture straight ahead as well as diagonally)
+- [x] **Undead** (captured pieces rise again as pawns on their file if the square is free; sliders reach 5 squares)
+- [x] **Demonic** (once per game, turn the king upside down and move twice; sliders reach 3 squares; pawns never promote)
 - [x] CPU-vs-CPU tournament runner
 - [ ] Balance the armies from tournament results
 - [ ] Alternative win conditions (reach a zone, capture all, ...)

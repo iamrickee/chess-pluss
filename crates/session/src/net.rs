@@ -44,6 +44,71 @@ pub enum ColorPref {
     Random,
 }
 
+/// A chess clock setting: `base_secs` each, plus `increment_secs` after every move.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimeControl {
+    pub base_secs: u32,
+    pub increment_secs: u32,
+}
+
+impl TimeControl {
+    pub const fn new(minutes: u32, increment_secs: u32) -> Self {
+        TimeControl { base_secs: minutes * 60, increment_secs }
+    }
+
+    /// "5+3" style label (minutes + seconds).
+    pub fn label(&self) -> String {
+        format!("{}+{}", self.base_secs / 60, self.increment_secs)
+    }
+}
+
+/// The time controls offered when creating a room.
+/// (Shown as a grid, three per row, with "No clock" as the last tile.)
+pub const TIME_CONTROLS: [TimeControl; 11] = [
+    TimeControl::new(1, 0),
+    TimeControl::new(2, 1),
+    TimeControl::new(3, 0),
+    TimeControl::new(3, 2),
+    TimeControl::new(5, 0),
+    TimeControl::new(5, 3),
+    TimeControl::new(10, 0),
+    TimeControl::new(10, 5),
+    TimeControl::new(15, 10),
+    TimeControl::new(30, 0),
+    TimeControl::new(30, 20),
+];
+
+impl TimeControl {
+    /// Speed category from the estimated game length (base + 40 moves of increment),
+    /// using the same thresholds as most chess sites.
+    pub fn category(&self) -> &'static str {
+        match self.base_secs + 40 * self.increment_secs {
+            0..180 => "Bullet",
+            180..480 => "Blitz",
+            480..1500 => "Rapid",
+            _ => "Classical",
+        }
+    }
+}
+
+/// Clock state at the moment the server sent it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClockView {
+    /// Time left, indexed by [`Color::index`].
+    pub remaining_ms: [u64; 2],
+    /// Whose clock is ticking (`None` before both sides have moved, and after the game).
+    pub running: Option<Color>,
+}
+
+/// Longest chat message, in characters.
+pub const MAX_CHAT_CHARS: usize = 200;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatLine {
+    pub from: Color,
+    pub text: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetResult {
     /// `None` for a draw.
@@ -73,6 +138,19 @@ impl NetResult {
     pub fn resignation(loser: Color) -> Self {
         NetResult { winner: Some(loser.opposite()), reason: format!("{} resigned", loser.name()) }
     }
+
+    /// `loser` ran out of time. If the opponent has nothing left to mate with, it's a draw.
+    pub fn timeout(loser: Color, opponent_can_win: bool) -> Self {
+        if opponent_can_win {
+            NetResult { winner: Some(loser.opposite()), reason: format!("{} ran out of time", loser.name()) }
+        } else {
+            NetResult { winner: None, reason: "timeout against a bare king".into() }
+        }
+    }
+
+    pub fn draw_agreed() -> Self {
+        NetResult { winner: None, reason: "agreement".into() }
+    }
 }
 
 /// Full snapshot of a room, from one player's point of view.
@@ -92,6 +170,23 @@ pub struct RoomView {
     pub rematch: [bool; 2],
     /// Counts games played in this room (colours swap on every rematch).
     pub game_no: u32,
+    /// `None` = no clock.
+    #[serde(default)]
+    pub time_control: Option<TimeControl>,
+    #[serde(default)]
+    pub clock: Option<ClockView>,
+    /// Who has offered a draw that is still open.
+    #[serde(default)]
+    pub draw_offer: Option<Color>,
+    /// Recent chat, oldest first.
+    #[serde(default)]
+    pub chat: Vec<ChatLine>,
+    /// Who has asked to take back their last move (still open).
+    #[serde(default)]
+    pub takeback_offer: Option<Color>,
+    /// Counts accepted takebacks this game, so clients know to rebuild their board.
+    #[serde(default)]
+    pub undo_no: u32,
 }
 
 impl RoomView {
@@ -110,13 +205,27 @@ impl RoomView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
-    Create { version: String, army: String, color: ColorPref, setup: NetSetup },
+    Create {
+        version: String,
+        army: String,
+        color: ColorPref,
+        setup: NetSetup,
+        #[serde(default)]
+        time_control: Option<TimeControl>,
+    },
     /// Join a room by code. With the `token` from an earlier [`ServerMsg::Welcome`], this
     /// reclaims your seat after a disconnect (and `army` is ignored).
     Join { version: String, code: String, army: String, token: Option<String> },
     /// `ply` is the index this move will have in [`RoomView::moves`].
     Move { ply: u32, uci: String },
     Resign,
+    /// Offer a draw, or accept the opponent's open offer.
+    OfferDraw,
+    DeclineDraw,
+    /// Ask to take back your last move, or accept the opponent's open request.
+    Takeback,
+    DeclineTakeback,
+    Chat { text: String },
     Rematch,
     Leave,
     Ping,
@@ -128,7 +237,14 @@ pub enum ServerMsg {
     /// Your seat: keep the token to reconnect.
     Welcome { code: String, token: String, you: Color },
     Room(RoomView),
-    Moved { ply: u32, uci: String },
+    Moved {
+        ply: u32,
+        uci: String,
+        /// Clocks right after the move (rooms with a time control).
+        #[serde(default)]
+        clock: Option<ClockView>,
+    },
+    Chat(ChatLine),
     Opponent { connected: bool },
     Error { message: String },
     Pong,
@@ -152,6 +268,14 @@ impl ServerMsg {
     }
 }
 
+/// Tidies a chat message: control characters out, whitespace trimmed, at most
+/// [`MAX_CHAT_CHARS`] characters. `None` if nothing is left.
+pub fn clean_chat(input: &str) -> Option<String> {
+    let s: String = input.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let s: String = s.trim().chars().take(MAX_CHAT_CHARS).collect();
+    (!s.is_empty()).then_some(s)
+}
+
 /// Normalises a typed room code (case, spaces, a pasted link's `?room=` part).
 pub fn clean_code(input: &str) -> String {
     let s = input.trim();
@@ -166,7 +290,15 @@ mod tests {
     #[test]
     fn messages_roundtrip() {
         let msgs = [
-            ClientMsg::Create { version: "x".into(), army: "Robotic".into(), color: ColorPref::Random, setup: NetSetup::Chess960 { index: 7 } },
+            ClientMsg::Create {
+                version: "x".into(),
+                army: "Robotic".into(),
+                color: ColorPref::Random,
+                setup: NetSetup::Chess960 { index: 7 },
+                time_control: Some(TimeControl::new(5, 3)),
+            },
+            ClientMsg::Chat { text: "gg".into() },
+            ClientMsg::OfferDraw,
             ClientMsg::Move { ply: 3, uci: "e7e8q".into() },
             ClientMsg::Resign,
         ];
@@ -176,6 +308,22 @@ mod tests {
         let s = ServerMsg::Welcome { code: "ABCD".into(), token: "t".into(), you: Color::Black };
         assert_eq!(ServerMsg::from_json(&s.to_json()).unwrap(), s);
         assert!(ClientMsg::Ping.to_json().contains("\"type\":\"ping\""));
+    }
+
+    #[test]
+    fn chat_is_cleaned() {
+        assert_eq!(clean_chat("  gg\nwp  ").as_deref(), Some("gg wp"));
+        assert_eq!(clean_chat("   "), None);
+        assert_eq!(clean_chat(&"x".repeat(500)).unwrap().len(), MAX_CHAT_CHARS);
+        assert_eq!(TimeControl::new(5, 3).label(), "5+3");
+        let cats: Vec<&str> = TIME_CONTROLS.iter().map(TimeControl::category).collect();
+        assert_eq!(cats, ["Bullet", "Bullet", "Blitz", "Blitz", "Blitz", "Blitz", "Rapid", "Rapid", "Rapid", "Classical", "Classical"]);
+    }
+
+    #[test]
+    fn old_messages_without_new_fields_still_parse() {
+        let m = ServerMsg::from_json(r#"{"type":"moved","ply":0,"uci":"e2e4"}"#).unwrap();
+        assert_eq!(m, ServerMsg::Moved { ply: 0, uci: "e2e4".into(), clock: None });
     }
 
     #[test]
@@ -196,6 +344,12 @@ mod tests {
             opponent_connected: true,
             rematch: [false; 2],
             game_no: 1,
+            time_control: None,
+            clock: None,
+            draw_offer: None,
+            chat: Vec::new(),
+            takeback_offer: None,
+            undo_no: 0,
         };
         assert!(v.started());
         assert!(v.rules().is_some());

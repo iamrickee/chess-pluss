@@ -5,6 +5,8 @@ use session::net::ServerMsg;
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+// Only a handful of these exist at a time, so the size difference doesn't matter.
+#[allow(clippy::large_enum_variant)]
 pub enum NetEvent {
     Msg(ServerMsg),
     Closed,

@@ -21,7 +21,9 @@ use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Id, Margin, 
 use engine::variants::{ARMY_NAMES, Setup};
 use engine::{Color, Move, MoveFlag, Ruleset};
 use net::{NetClient, NetEvent};
-use session::net::{ClientMsg, ColorPref, NetResult, NetSetup, RoomView, ServerMsg, PROTOCOL_VERSION};
+use session::net::{
+    ClientMsg, ColorPref, MAX_CHAT_CHARS, NetResult, NetSetup, PROTOCOL_VERSION, RoomView, ServerMsg, TIME_CONTROLS, TimeControl,
+};
 use session::{Game, GameEvent, PieceView, PlayerKind, MAX_LEVEL};
 use web_time::Instant;
 
@@ -99,6 +101,8 @@ struct MenuState {
     level: u8,
     chess960: bool,
     join_code: String,
+    /// Clock for rooms we create (`None` = untimed).
+    time_control: Option<TimeControl>,
 }
 
 /// What the last local game was, for "Play again".
@@ -129,6 +133,27 @@ struct Online {
     resync: bool,
     last_ping: Instant,
     retry_at: Option<Instant>,
+    /// When `view.clock` arrived (the running clock counts down from there).
+    clock_at: Instant,
+    chat_input: String,
+    /// Opponent messages not seen yet (the chat panel was closed).
+    chat_unread: usize,
+    /// Hide the opponent's chat (on this device only).
+    chat_muted: bool,
+}
+
+impl Online {
+    /// Time left on `color`'s clock, counting down locally since the last update.
+    fn clock_left(&self, color: Color) -> Option<Duration> {
+        let v = self.view.as_ref()?;
+        let c = v.clock.as_ref()?;
+        let left = Duration::from_millis(c.remaining_ms[color.index()]);
+        Some(if c.running == Some(color) && v.result.is_none() { left.saturating_sub(self.clock_at.elapsed()) } else { left })
+    }
+
+    fn clock_running(&self) -> bool {
+        self.view.as_ref().is_some_and(|v| v.result.is_none() && v.clock.as_ref().is_some_and(|c| c.running.is_some()))
+    }
 }
 
 enum Mode {
@@ -179,6 +204,7 @@ impl App {
                 level: 3,
                 chess960: false,
                 join_code: String::new(),
+                time_control: None,
             },
             mode: Mode::Local(config.clone()),
             game: Game::new(&rules, config.players),
@@ -336,6 +362,8 @@ impl App {
                     let uci = rec.uci.clone();
                     if let Some(v) = on.view.as_mut() {
                         v.moves.push(uci.clone());
+                        v.draw_offer = None;
+                        v.takeback_offer = None;
                     }
                     if let Some(n) = &on.net {
                         n.send(&ClientMsg::Move { ply, uci });
@@ -373,6 +401,10 @@ impl App {
             resync: false,
             last_ping: Instant::now(),
             retry_at: None,
+            clock_at: Instant::now(),
+            chat_input: String::new(),
+            chat_unread: 0,
+            chat_muted: false,
         }));
         self.error = None;
         self.screen = Screen::Play;
@@ -382,7 +414,13 @@ impl App {
 
     fn create_room(&mut self, ctx: &egui::Context) {
         let setup = if self.menu.chess960 { NetSetup::Chess960 { index: (random_u32() % 960) as u16 } } else { NetSetup::Standard };
-        let hello = ClientMsg::Create { version: PROTOCOL_VERSION.into(), army: self.my_army().into(), color: self.menu.color, setup };
+        let hello = ClientMsg::Create {
+            version: PROTOCOL_VERSION.into(),
+            army: self.my_army().into(),
+            color: self.menu.color,
+            setup,
+            time_control: self.menu.time_control,
+        };
         self.start_online(ctx, hello);
     }
 
@@ -471,9 +509,35 @@ impl App {
             }
             ServerMsg::Room(view) => {
                 on.status = NetStatus::Live;
+                on.clock_at = Instant::now();
                 self.apply_room(view);
             }
-            ServerMsg::Moved { ply, uci } => self.apply_moved(ply, uci),
+            ServerMsg::Moved { ply, uci, clock } => {
+                if let Some(v) = on.view.as_mut() {
+                    // A move answers any open draw offer or takeback request.
+                    v.draw_offer = None;
+                    v.takeback_offer = None;
+                    if clock.is_some() {
+                        v.clock = clock;
+                        on.clock_at = Instant::now();
+                    }
+                }
+                self.apply_moved(ply, uci);
+            }
+            ServerMsg::Chat(line) => {
+                let mine = on.you == Some(line.from);
+                // Muted: the message is kept (unmuting shows it) but doesn't announce itself.
+                let announce = !mine && !on.chat_muted;
+                if announce {
+                    on.chat_unread += 1;
+                }
+                if let Some(v) = on.view.as_mut() {
+                    v.chat.push(line.clone());
+                }
+                if announce {
+                    self.notify(format!("Opponent: {}", line.text));
+                }
+            }
             ServerMsg::Opponent { connected } => {
                 if let Some(v) = on.view.as_mut() {
                     v.opponent_connected = connected;
@@ -494,7 +558,7 @@ impl App {
 
     fn apply_room(&mut self, view: RoomView) {
         let Some(on) = self.online() else { return };
-        let new_game = on.resync || on.view.as_ref().is_none_or(|v| v.game_no != view.game_no || !v.started());
+        let new_game = on.resync || on.view.as_ref().is_none_or(|v| v.game_no != view.game_no || v.undo_no != view.undo_no || !v.started());
         on.resync = false;
         on.you = Some(view.you);
         let started = view.started();
@@ -623,6 +687,12 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll_online(&ctx);
+        if let Mode::Online(on) = &self.mode
+            && on.clock_running()
+        {
+            // Keep the ticking clock (and its tenths in time trouble) moving.
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
         let events = self.game.update();
         self.handle_events(events);
         if self.game.cpu_thinking() {
@@ -638,6 +708,19 @@ impl eframe::App for App {
             Screen::Play => self.play_screen(ui),
             Screen::Tutorial => self.tutorial_screen(ui),
         });
+        // Notices float over the page instead of pushing the board around.
+        if let Some((msg, shown)) = &self.notice {
+            let toast = egui::Frame::new()
+                .fill(Color32::from_rgb(52, 46, 34))
+                .stroke(Stroke::new(1.0, ACCENT))
+                .corner_radius(CornerRadius::same(10))
+                .inner_margin(Margin::symmetric(14, 10));
+            egui::Area::new(Id::unique("toast")).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, 52.0)).interactable(false).show(&ctx, |ui| {
+                ui.set_max_width((ctx.content_rect().width() - 40.0).min(460.0));
+                toast.show(ui, |ui| ui.label(RichText::new(msg).color(Color32::WHITE).size(16.0)));
+            });
+            ctx.request_repaint_after(Duration::from_secs(4).saturating_sub(shown.elapsed()));
+        }
         self.promotion_picker(&ctx);
     }
 }
@@ -775,6 +858,8 @@ impl App {
     fn menu_online(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.label(RichText::new("Create a room and send the link to a friend. They pick their own army.").color(MUTED));
         self.menu_color(ui);
+        ui.label("Clock (minutes + seconds added per move)");
+        time_control_grid(ui, &mut self.menu.time_control);
         ui.checkbox(&mut self.menu.chess960, "Chess960 (shuffled back rank)");
         if primary_button(ui, "Create room").clicked() {
             self.create_room(ctx);
@@ -858,9 +943,6 @@ impl App {
                 }
             }
         });
-        if let Some((msg, _)) = &self.notice {
-            ui.label(RichText::new(msg).color(ACCENT));
-        }
     }
 
     fn leave_or_confirm(&mut self) {
@@ -893,7 +975,8 @@ impl App {
     fn player_strip(&self, ui: &mut egui::Ui, color: Color, width: f32, height: f32) {
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
         let p = ui.painter();
-        let to_move = self.game.outcome().is_none() && self.game.side_to_move() == color;
+        // (Online games can also end by resignation, timeout or agreement.)
+        let to_move = self.result_line().is_none() && self.game.side_to_move() == color;
         let c = rect.left_center() + Vec2::new(10.0, 0.0);
         let (fill, ring) = match color {
             Color::White => (Color32::from_rgb(240, 240, 235), Color32::from_gray(90)),
@@ -906,6 +989,27 @@ impl App {
         p.circle_stroke(c, 7.0, Stroke::new(1.0, ring));
         let text_color = if to_move { Color32::WHITE } else { MUTED };
         p.text(c + Vec2::new(16.0, 0.0), egui::Align2::LEFT_CENTER, self.player_label(color), FontId::proportional(16.0), text_color);
+
+        // Clock, right-aligned: a highlighted pill while it runs, red when low.
+        if let Mode::Online(on) = &self.mode
+            && let Some(left) = on.clock_left(color)
+        {
+            let running = on.clock_running() && to_move;
+            let low = left < Duration::from_secs(20);
+            let text = format_clock(left);
+            let font = FontId::monospace(17.0);
+            let galley = p.layout_no_wrap(text, font, if running { Color32::from_rgb(30, 24, 12) } else if low { DANGER } else { Color32::WHITE });
+            let pad = Vec2::new(8.0, 2.0);
+            let size = galley.size() + 2.0 * pad;
+            let pill = egui::Rect::from_min_size(rect.right_center() - Vec2::new(size.x, size.y / 2.0), size);
+            let fill = match (running, low) {
+                (true, true) => DANGER,
+                (true, false) => ACCENT,
+                _ => CARD,
+            };
+            p.rect_filled(pill, CornerRadius::same(6), fill);
+            p.galley(pill.min + pad, galley, Color32::WHITE);
+        }
     }
 
     fn info_panel(&mut self, ui: &mut egui::Ui, wide: bool) {
@@ -921,6 +1025,44 @@ impl App {
                 && on.view.as_ref().is_some_and(|v| !v.opponent_connected)
             {
                 ui.label(RichText::new("Your opponent is offline. Their seat is kept for when they come back.").color(MUTED));
+            }
+            // The opponent's draw offer.
+            if let Mode::Online(on) = &self.mode
+                && let (Some(v), Some(you)) = (&on.view, on.you)
+                && v.draw_offer == Some(you.opposite())
+            {
+                card(ui, |ui| {
+                    ui.label(RichText::new("Your opponent offers a draw.").strong().color(GOOD));
+                    ui.horizontal(|ui| {
+                        let big = Vec2::new(0.0, 38.0);
+                        if primary_button_sized(ui, "Accept draw", big).clicked() {
+                            self.send_online(ClientMsg::OfferDraw);
+                        }
+                        if ui.add(egui::Button::new("Decline").min_size(big)).clicked() {
+                            self.send_online(ClientMsg::DeclineDraw);
+                        }
+                    });
+                    ui.label(RichText::new("Making a move also declines it.").small().color(MUTED));
+                });
+            }
+            // The opponent's takeback request.
+            if let Mode::Online(on) = &self.mode
+                && let (Some(v), Some(you)) = (&on.view, on.you)
+                && v.takeback_offer == Some(you.opposite())
+            {
+                card(ui, |ui| {
+                    ui.label(RichText::new("Your opponent asks to take back their last move.").strong().color(GOOD));
+                    ui.horizontal(|ui| {
+                        let big = Vec2::new(0.0, 38.0);
+                        if primary_button_sized(ui, "Allow takeback", big).clicked() {
+                            self.send_online(ClientMsg::Takeback);
+                        }
+                        if ui.add(egui::Button::new("Decline").min_size(big)).clicked() {
+                            self.send_online(ClientMsg::DeclineTakeback);
+                        }
+                    });
+                    ui.label(RichText::new("Making a move also declines it.").small().color(MUTED));
+                });
             }
         }
 
@@ -955,8 +1097,30 @@ impl App {
                         self.start_local(cfg);
                     }
                 }
-                Mode::Online(_) => {
+                Mode::Online(on) => {
                     if self.result_line().is_none() {
+                        // Draw offers: one button, or a note that ours is waiting.
+                        let offer = on.view.as_ref().and_then(|v| v.draw_offer);
+                        let takeback = on.view.as_ref().and_then(|v| v.takeback_offer);
+                        let you = on.you;
+                        // Takebacks: only once you've moved.
+                        let moved = you.is_some_and(|y| self.game.log().iter().any(|r| r.color == y));
+                        if takeback.is_some() && takeback == you {
+                            ui.label(RichText::new("Takeback requested").color(MUTED));
+                        } else if takeback.is_none() && moved && ui.add(egui::Button::new("Takeback").min_size(big)).clicked() {
+                            self.send_online(ClientMsg::Takeback);
+                        }
+                        match offer {
+                            Some(c) if Some(c) == you => {
+                                ui.label(RichText::new("Draw offered").color(MUTED));
+                            }
+                            Some(_) => {}
+                            None => {
+                                if ui.add(egui::Button::new("Offer draw").min_size(big)).clicked() {
+                                    self.send_online(ClientMsg::OfferDraw);
+                                }
+                            }
+                        }
                         let armed = self.resign_armed.is_some_and(|t| t.elapsed() < CONFIRM_WINDOW);
                         let text = if armed { RichText::new("Tap again to resign").color(DANGER) } else { RichText::new("Resign") };
                         if ui.add(egui::Button::new(text).min_size(big)).clicked() {
@@ -971,6 +1135,10 @@ impl App {
                 }
             }
         });
+
+        if matches!(self.mode, Mode::Online(_)) {
+            self.chat_panel(ui, wide);
+        }
 
         // Move list.
         let log = self.game.log();
@@ -1048,6 +1216,63 @@ impl App {
         });
     }
 
+    /// Room chat: history, a text box, and quick replies for phones.
+    fn chat_panel(&mut self, ui: &mut egui::Ui, wide: bool) {
+        let Mode::Online(on) = &mut self.mode else { return };
+        let unread = on.chat_unread;
+        let header = if unread > 0 { format!("Chat ({unread} new)") } else { "Chat".to_string() };
+        let mut send: Option<String> = None;
+        let shown = egui::CollapsingHeader::new(header).id_salt("chat").default_open(wide).show(ui, |ui| {
+            let you = on.you;
+            ui.checkbox(&mut on.chat_muted, "Mute opponent");
+            let muted = on.chat_muted;
+            let lines: Vec<_> = on
+                .view
+                .as_ref()
+                .map(|v| v.chat.iter().filter(|l| !muted || Some(l.from) == you).cloned().collect())
+                .unwrap_or_default();
+            egui::ScrollArea::vertical().id_salt("chat-lines").max_height(if wide { 180.0 } else { 130.0 }).stick_to_bottom(true).show(ui, |ui| {
+                if lines.is_empty() {
+                    ui.label(RichText::new("No messages yet.").color(MUTED));
+                }
+                for line in &lines {
+                    let (who, color) = if Some(line.from) == you { ("You", ACCENT) } else { ("Opponent", GOOD) };
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(format!("{who}:")).strong().color(color));
+                        ui.label(&line.text);
+                    });
+                }
+            });
+            ui.horizontal(|ui| {
+                let edit = egui::TextEdit::singleline(&mut on.chat_input)
+                    .hint_text("Say something…")
+                    .char_limit(MAX_CHAT_CHARS)
+                    .desired_width((ui.available_width() - 70.0).max(80.0));
+                let r = ui.add(edit);
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (enter || ui.add(egui::Button::new("Send").min_size(Vec2::new(60.0, 30.0))).clicked()) && !on.chat_input.trim().is_empty() {
+                    send = Some(std::mem::take(&mut on.chat_input));
+                    if enter {
+                        r.request_focus();
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                for quick in ["Good luck!", "Nice move!", "Oops", "Good game!", "Rematch?"] {
+                    if ui.small_button(quick).clicked() {
+                        send = Some(quick.to_string());
+                    }
+                }
+            });
+        });
+        if shown.body_returned.is_some() {
+            on.chat_unread = 0;
+        }
+        if let Some(text) = send {
+            self.send_online(ClientMsg::Chat { text });
+        }
+    }
+
     fn ranges_checkbox(&mut self, ui: &mut egui::Ui) {
         let r = ui.checkbox(&mut self.show_ranges, "Show where opponent pieces can move (tap or hover them)");
         if r.changed() {
@@ -1085,6 +1310,7 @@ impl App {
         let status = on.status.clone();
         let you = on.you;
         let army = on.my_army.clone();
+        let time_control = on.view.as_ref().and_then(|v| v.time_control);
         let mut cancel = false;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             centered_column(ui, 460.0, |ui| {
@@ -1121,11 +1347,13 @@ impl App {
                         if let Some(you) = you {
                             ui.label(RichText::new(format!("You play {} with the {army} army.", you.name())).color(MUTED));
                         }
+                        let clock = match time_control {
+                            Some(tc) => format!("Clock: {} (minutes + seconds per move)", tc.label()),
+                            None => "No clock.".to_string(),
+                        };
+                        ui.label(RichText::new(clock).color(MUTED));
                     }
                 });
-                if let Some((msg, _)) = &self.notice {
-                    ui.label(RichText::new(msg).color(ACCENT));
-                }
                 if ui.add(egui::Button::new("Cancel").min_size(Vec2::new(120.0, 38.0))).clicked() {
                     cancel = true;
                 }
@@ -1242,6 +1470,50 @@ fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options: &[(
     });
 }
 
+/// Time controls as a grid of tiles, three per row: "3+2" big, "Blitz" small underneath,
+/// with "No clock" as the last tile.
+fn time_control_grid(ui: &mut egui::Ui, selected: &mut Option<TimeControl>) {
+    const COLS: usize = 3;
+    let gap = 8.0;
+    let width = ((ui.available_width() - gap * (COLS - 1) as f32) / COLS as f32).floor();
+    let size = Vec2::new(width, 62.0);
+    let tiles: Vec<Option<TimeControl>> = TIME_CONTROLS.iter().copied().map(Some).chain([None]).collect();
+    for row in tiles.chunks(COLS) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for &tile in row {
+                let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+                let on = *selected == tile;
+                let hovered = response.hovered();
+                let fill = if on {
+                    ACCENT
+                } else if hovered {
+                    Color32::from_rgb(54, 54, 62)
+                } else {
+                    Color32::from_rgb(44, 44, 51)
+                };
+                let p = ui.painter();
+                p.rect_filled(rect, CornerRadius::same(8), fill);
+                let (big, small) = match tile {
+                    Some(tc) => (tc.label(), tc.category()),
+                    None => ("\u{221E}".to_string(), "No clock"),
+                };
+                let ink = if on { Color32::from_rgb(30, 24, 12) } else { Color32::WHITE };
+                let sub = if on { Color32::from_rgb(70, 54, 22) } else { MUTED };
+                p.text(rect.center() - Vec2::new(0.0, 9.0), egui::Align2::CENTER_CENTER, big, FontId::proportional(22.0), ink);
+                p.text(rect.center() + Vec2::new(0.0, 15.0), egui::Align2::CENTER_CENTER, small, FontId::proportional(13.0), sub);
+                if response.clicked() {
+                    *selected = tile;
+                }
+                if hovered {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+            }
+        });
+        ui.add_space(gap - ui.spacing().item_spacing.y);
+    }
+}
+
 /// An army's badge icon, `size` points across.
 fn army_icon<'a>(ui: &egui::Ui, sprites: &mut SpriteCache, army: &str, size: f32) -> Option<egui::Image<'a>> {
     // Rasterise at screen resolution, bucketed so it isn't re-rendered on every zoom step.
@@ -1315,6 +1587,17 @@ fn random_u32() -> u32 {
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
+/// "4:59", "0:42", and tenths under ten seconds ("7.3").
+fn format_clock(left: Duration) -> String {
+    let ms = left.as_millis() as u64;
+    if ms < 10_000 {
+        format!("{}.{}", ms / 1000, (ms % 1000) / 100)
+    } else {
+        let s = ms.div_ceil(1000);
+        if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+    }
 }
 
 fn format_score(s: i32) -> String {

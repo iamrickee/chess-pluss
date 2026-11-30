@@ -50,13 +50,21 @@ impl AppState {
 
     fn handle(&self, conn: ConnId, msg: ClientMsg) -> Outbox {
         let mut lobby = self.lobby.lock().unwrap();
+        let now = Instant::now();
         match msg {
-            ClientMsg::Create { version, army, color, setup } => lobby.create(conn, &version, &army, color, setup),
-            ClientMsg::Join { version, code, army, token } => lobby.join(conn, &version, &code, &army, token.as_deref()),
-            ClientMsg::Move { ply, uci } => lobby.play(conn, ply, &uci),
-            ClientMsg::Resign => lobby.resign(conn),
-            ClientMsg::Rematch => lobby.rematch(conn),
-            ClientMsg::Leave => lobby.leave(conn),
+            ClientMsg::Create { version, army, color, setup, time_control } => {
+                lobby.create(conn, &version, &army, color, setup, time_control, now)
+            }
+            ClientMsg::Join { version, code, army, token } => lobby.join(conn, &version, &code, &army, token.as_deref(), now),
+            ClientMsg::Move { ply, uci } => lobby.play(conn, ply, &uci, now),
+            ClientMsg::Resign => lobby.resign(conn, now),
+            ClientMsg::OfferDraw => lobby.offer_draw(conn, now),
+            ClientMsg::DeclineDraw => lobby.decline_draw(conn, now),
+            ClientMsg::Takeback => lobby.takeback(conn, now),
+            ClientMsg::DeclineTakeback => lobby.decline_takeback(conn, now),
+            ClientMsg::Chat { text } => lobby.chat(conn, &text, now),
+            ClientMsg::Rematch => lobby.rematch(conn, now),
+            ClientMsg::Leave => lobby.leave(conn, now),
             ClientMsg::Ping => vec![(conn, ServerMsg::Pong)],
         }
     }
@@ -78,6 +86,17 @@ async fn main() {
         loop {
             tick.tick().await;
             sweeper.lobby.lock().unwrap().sweep(Instant::now());
+        }
+    });
+
+    // Flag games whose clock has run out.
+    let ticker = Arc::clone(&state);
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_millis(250));
+        loop {
+            tick.tick().await;
+            let out = ticker.lobby.lock().unwrap().tick(Instant::now());
+            ticker.deliver(out);
         }
     });
 
@@ -139,7 +158,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
         }
     }
 
-    let out = state.lobby.lock().unwrap().disconnect(conn);
+    let out = state.lobby.lock().unwrap().disconnect(conn, Instant::now());
     state.conns.lock().unwrap().remove(&conn);
     state.deliver(out);
     writer.abort();

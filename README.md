@@ -84,8 +84,11 @@ forwards the page's `/ws` connection to the server on port 3000.
 One player creates a room and sends the invite link (`…/?room=CODE`); the other opens it, picks an
 army and joins. The server checks every move with the engine, so clients can't cheat or drift
 apart. Seats survive dropped connections and page reloads (a token in local storage reclaims the
-seat). Rematches swap colours. A client whose rules version differs from the server's is told to
-reload, so a balance patch never mixes rule sets in one game.
+seat). Rematches swap colours. The host picks a clock from a bullet / blitz / rapid / classical grid (1+0 up to 30+20); the server keeps time
+and flags a player who runs out (a draw if the opponent has only a king). Players can offer and accept draws, ask for takebacks,
+and chat (short messages, rate limited, kept in the room for reconnects; either player can mute). A client
+whose rules version differs from the server's is told to reload, so a balance
+patch never mixes rule sets in one game.
 
 ## Architecture
 
@@ -175,8 +178,17 @@ Keep it to **one instance**: rooms are held in memory, so two instances would sp
 them. The smallest plan is plenty for a lot of concurrent games (moves are tiny and the CPU runs in
 each player's browser).
 
-On a **Droplet**: install Docker, run the image with `-p 80:8080 --restart unless-stopped`, and put
-a TLS proxy (e.g. Caddy) in front for `https://` (browsers then use `wss://` automatically).
+On a **Droplet** (any Linux box with Docker): `deploy/` has a Compose file that runs the server
+behind Caddy, which fetches and renews the HTTPS certificate itself. Point your domain's DNS at the
+machine, open ports 80 and 443, then:
+
+```sh
+git clone https://github.com/iamrickee/chess-pluss.git && cd chess-pluss/deploy
+echo "DOMAIN=play.example.com" > .env
+docker compose up -d --build        # first build takes a while
+```
+
+To update: `git pull && docker compose up -d --build` (a restart ends games in progress).
 
 ## Roadmap
 
@@ -193,6 +205,7 @@ a TLS proxy (e.g. Caddy) in front for `https://` (browsers then use `wss://` aut
 - [x] Balance the armies from tournament results (first pass, v0.1)
 - [x] Mobile-friendly web UI (start menu, tap or drag, responsive layout)
 - [x] Online rooms with invite links, reconnects and rematches
+- [x] Clocks, draw offers, takebacks and chat in online rooms
 - [ ] Matchmaking, accounts and friends lists
 - [ ] Alternative win conditions (reach a zone, capture all, ...)
 - [ ] Auto-estimated piece values and self-play tuning per matchup

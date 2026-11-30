@@ -178,17 +178,9 @@ Keep it to **one instance**: rooms are held in memory, so two instances would sp
 them. The smallest plan is plenty for a lot of concurrent games (moves are tiny and the CPU runs in
 each player's browser).
 
-On a **Droplet** (any Linux box with Docker): `deploy/` has a Compose file that runs the server
-behind Caddy, which fetches and renews the HTTPS certificate itself. Point your domain's DNS at the
-machine, open ports 80 and 443, then:
-
-```sh
-git clone https://github.com/iamrickee/chess-pluss.git && cd chess-pluss/deploy
-echo "DOMAIN=play.example.com" > .env
-docker compose up -d --build        # first build takes a while
-```
-
-To update: `git pull && docker compose up -d --build` (a restart ends games in progress).
+On a **Droplet** or any Linux server (including one that already hosts websites behind nginx or
+Apache): see [deploy/README.md](deploy/README.md). Docker runs the game server on
+`127.0.0.1:8080`, your web server forwards a domain to it, and certbot adds HTTPS.
 
 ## Roadmap
 

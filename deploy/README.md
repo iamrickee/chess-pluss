@@ -1,0 +1,131 @@
+# Deploying to a server that already hosts websites
+
+This runs the game at **https://alpha.chess-pluss.com** next to your existing sites:
+
+- Docker runs one container: the game server (web app + online rooms), listening only on
+  `127.0.0.1:8080`, so it isn't reachable from outside directly.
+- Your existing nginx gets one new site that forwards `alpha.chess-pluss.com` to it,
+  WebSocket included.
+- certbot adds the HTTPS certificate, like for your other sites.
+
+Commands assume Ubuntu/Debian and a user with `sudo`.
+
+## 1. DNS
+
+Add an **A record** for `alpha` pointing at the server's IP (an AAAA record too if you use
+IPv6). Check it before running certbot:
+
+```sh
+dig +short alpha.chess-pluss.com      # should print the server's IP
+```
+
+## 2. Docker
+
+Either Ubuntu's packages:
+
+```sh
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2   # Ubuntu 24.04; on older releases use the script below
+```
+
+or Docker's official install script (newest version, works everywhere):
+
+```sh
+curl -fsSL https://get.docker.com | sudo sh
+```
+
+Check: `sudo docker compose version`.
+
+## 3. Swap (small servers only)
+
+Compiling Rust needs a few GB of memory. If the server has less than 4 GB of RAM:
+
+```sh
+sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+The build also needs about 10 GB of free disk (`df -h /`).
+
+## 4. Get the code and start the game server
+
+The folder only holds the source; nginx never serves files from it directly.
+
+```sh
+sudo git clone https://github.com/iamrickee/chess-pluss.git /var/www/alpha.chess-pluss.com
+cd /var/www/alpha.chess-pluss.com/deploy
+sudo docker compose up -d --build          # first build: roughly 10-30 minutes
+curl http://127.0.0.1:8080/healthz          # -> "ok, 0 rooms"
+```
+
+If the repository is private, `git clone` asks for a login: use a GitHub personal access
+token as the password, or add a deploy key.
+
+If port 8080 is already taken on this server, pick another one:
+`echo "APP_PORT=8090" | sudo tee .env`, start again, and use that port in the nginx file.
+
+## 5. nginx site
+
+```sh
+sudo cp /var/www/alpha.chess-pluss.com/deploy/nginx-alpha.chess-pluss.com.conf \
+        /etc/nginx/sites-available/alpha.chess-pluss.com
+sudo ln -s /etc/nginx/sites-available/alpha.chess-pluss.com /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+`http://alpha.chess-pluss.com` should now show the game.
+
+## 6. HTTPS with certbot
+
+```sh
+sudo certbot --nginx -d alpha.chess-pluss.com
+```
+
+Choose the redirect option. certbot adds the `listen 443 ssl` part to the site file and
+renews the certificate automatically (like your other sites). Then open
+**https://alpha.chess-pluss.com**: online rooms use `wss://` on the same address by themselves.
+
+## Updating to a new version
+
+```sh
+cd /var/www/alpha.chess-pluss.com
+sudo git pull
+cd deploy && sudo docker compose up -d --build
+sudo docker image prune -f                  # remove the old image layers
+```
+
+Restarting ends online games in progress (rooms live in memory). Players with the old page
+open are told to reload when the version changed.
+
+## Useful commands
+
+```sh
+sudo docker compose ps                      # is it running?
+sudo docker compose logs -f                 # server log
+sudo docker compose restart
+sudo docker compose down                    # stop it
+```
+
+## Apache instead of nginx
+
+Enable the modules once (`sudo a2enmod proxy proxy_http proxy_wstunnel rewrite`), then use a
+site like this and run `sudo certbot --apache -d alpha.chess-pluss.com`:
+
+```apache
+<VirtualHost *:80>
+    ServerName alpha.chess-pluss.com
+    ProxyPreserveHost On
+    RewriteEngine On
+    RewriteCond %{HTTP:Upgrade} =websocket [NC]
+    RewriteRule ^/ws$ ws://127.0.0.1:8080/ws [P,L]
+    ProxyPass / http://127.0.0.1:8080/
+    ProxyPassReverse / http://127.0.0.1:8080/
+</VirtualHost>
+```
+
+## A server without a web server
+
+On a fresh machine with nothing on ports 80/443, the simplest is Caddy in front of the
+container (it fetches certificates by itself). Ask, or see the Caddy docs for
+`reverse_proxy 127.0.0.1:8080`.

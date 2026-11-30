@@ -1,5 +1,0 @@
-# HTTPS for the domain in $DOMAIN, forwarding everything (pages and the /ws WebSocket)
-# to the game server.
-{$DOMAIN} {
-	reverse_proxy app:8080
-}

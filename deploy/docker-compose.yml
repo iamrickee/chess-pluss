@@ -1,34 +1,13 @@
-# Droplet deployment: the game server plus Caddy for HTTPS.
+# Runs the chess-pluss game server (web app + online rooms) in Docker, reachable only
+# from this machine on 127.0.0.1:${APP_PORT:-8080}. Your existing web server (nginx or
+# Apache, with certbot for HTTPS) forwards the public domain to it; see deploy/README.md.
 #
 #   cd deploy
-#   echo "DOMAIN=play.example.com" > .env
 #   docker compose up -d --build
-#
-# Caddy gets and renews the TLS certificate for $DOMAIN by itself (the DNS record must
-# already point at this machine, and ports 80 and 443 must be open).
 services:
   app:
     build: ..
+    image: chess-pluss:latest
     restart: unless-stopped
-    expose:
-      - "8080"
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    depends_on:
-      - app
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-
-volumes:
-  caddy_data:
-  caddy_config:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"

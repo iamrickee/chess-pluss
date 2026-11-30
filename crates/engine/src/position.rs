@@ -35,6 +35,8 @@ pub struct EpInfo {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum WinReason {
     Checkmate,
+    /// The loser gave up. Never produced by `Position::outcome`; front ends set it.
+    Resignation,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

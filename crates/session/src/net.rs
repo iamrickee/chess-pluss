@@ -122,6 +122,9 @@ impl NetResult {
             GameOutcome::Win { winner, reason: WinReason::Checkmate } => {
                 NetResult { winner: Some(winner), reason: "checkmate".into() }
             }
+            GameOutcome::Win { winner, reason: WinReason::Resignation } => {
+                NetResult { winner: Some(winner), reason: "resignation".into() }
+            }
             GameOutcome::Draw(r) => NetResult {
                 winner: None,
                 reason: match r {

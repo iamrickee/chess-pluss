@@ -42,7 +42,7 @@ pub fn info(army: &str) -> ArmyInfo {
         "Demonic" => ArmyInfo {
             tagline: "One stolen turn.",
             rules: &[
-                "Once per game, turn your king over to make two moves in a row (not while in check, and the first move can't give check).",
+                "Once per game, steal a turn: make two moves in a row (not while in check, and the first move can't give check).",
                 "Queen, rook and bishop reach at most 3 squares.",
                 "Pawns never promote.",
             ],

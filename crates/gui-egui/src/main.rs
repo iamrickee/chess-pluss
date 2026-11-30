@@ -643,7 +643,7 @@ impl App {
         let phase = if self.game.in_double_move() {
             " Second move of the double move."
         } else if self.game.king_armed() {
-            " King turned: make the first of two moves."
+            " Turn stolen: make the first of two moves."
         } else {
             ""
         };
@@ -961,7 +961,9 @@ impl App {
         let (top_color, bottom_color) = if flipped { (Color::White, Color::Black) } else { (Color::Black, Color::White) };
         self.player_strip(ui, top_color, size, strip_h);
         let interactive = self.game.is_human_turn() && self.promotion.is_empty();
-        let opts = BoardOptions { flipped, interactive, use_sprites: self.use_sprites, marks: Vec::new(), peek: self.show_ranges };
+        // A turned-over king (double move armed) gets a gold frame.
+        let marks = if self.game.king_armed() { self.game.position().royal_squares(self.game.side_to_move()) } else { Vec::new() };
+        let opts = BoardOptions { flipped, interactive, use_sprites: self.use_sprites, marks, peek: self.show_ranges };
         if let Some(candidates) = board::show(ui, &self.game, &mut self.board, &mut self.sprites, size, &opts) {
             if candidates.len() == 1 {
                 self.play_local(candidates[0]);
@@ -979,7 +981,8 @@ impl App {
         let px = ((icon_size * ui.ctx().pixels_per_point()) as u32).div_ceil(16).max(1) * 16;
         let army = self.game.rules().army(color).name.clone();
         let icon = self.sprites.icon(ui.ctx(), &army, px);
-        let p = ui.painter();
+        let p = ui.painter().clone();
+        let mut right = rect.right();
         // (Online games can also end by resignation, timeout or agreement.)
         let to_move = self.result_line().is_none() && self.game.side_to_move() == color;
         let c = rect.left_center() + Vec2::new(10.0, 0.0);
@@ -1021,6 +1024,38 @@ impl App {
             };
             p.rect_filled(pill, CornerRadius::same(6), fill);
             p.galley(pill.min + pad, galley, Color32::WHITE);
+            right = pill.left() - 8.0;
+        }
+
+        // The Demonic double move: a small toggle next to the clock of the side
+        // that may use it. Armed, it glows and the king's square is framed.
+        if self.game.side_to_move() == color && self.game.can_turn_king() {
+            let armed = self.game.king_armed();
+            let font = FontId::proportional(15.0);
+            let ink = if armed { Color32::from_rgb(30, 24, 12) } else { Color32::WHITE };
+            let galley = p.layout_no_wrap("Steal".into(), font, ink);
+            let pad = Vec2::new(10.0, 4.0);
+            let size = galley.size() + 2.0 * pad;
+            let pill = egui::Rect::from_min_size(egui::pos2(right - size.x, rect.center().y - size.y / 2.0), size);
+            let response = ui
+                .interact(pill, ui.scope_id().with(("double-move", color.index())), Sense::click())
+                .on_hover_text(if armed {
+                    "Turn stolen: your next two moves are in a row. Tap to cancel."
+                } else {
+                    "Steal a turn: move twice in a row (once per game)."
+                });
+            let fill = match (armed, response.hovered()) {
+                (true, _) => ACCENT,
+                (false, true) => CARD.gamma_multiply(1.6),
+                (false, false) => CARD,
+            };
+            p.rect_filled(pill, CornerRadius::same(12), fill);
+            p.rect_stroke(pill, CornerRadius::same(12), Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
+            p.galley(pill.min + pad, galley, ink);
+            if response.clicked() {
+                self.game.turn_king(!armed);
+                self.board.clear();
+            }
         }
     }
 
@@ -1078,18 +1113,6 @@ impl App {
             }
         }
 
-        // The Demonic double move.
-        if self.game.can_turn_king() {
-            let mut armed = self.game.king_armed();
-            let label = if armed { "King turned over: your next two moves are in a row (tap to cancel)" } else { "Turn king over: move twice in a row (once per game)" };
-            let b = egui::Button::selectable(armed, label).min_size(Vec2::new(ui.available_width(), 40.0));
-            if ui.add(b).clicked() {
-                armed = !armed;
-                self.game.turn_king(armed);
-                self.board.clear();
-            }
-        }
-
         // Actions.
         ui.horizontal_wrapped(|ui| {
             let big = Vec2::new(0.0, 38.0);
@@ -1107,6 +1130,22 @@ impl App {
                     {
                         let cfg = cfg.clone();
                         self.start_local(cfg);
+                    }
+                    // Resign (tap twice): you against the computer, or the side to move
+                    // when two people share the device.
+                    if self.result_line().is_none() {
+                        let armed = self.resign_armed.is_some_and(|t| t.elapsed() < CONFIRM_WINDOW);
+                        let text = if armed { RichText::new("Tap again to resign").color(DANGER) } else { RichText::new("Resign") };
+                        if ui.add(egui::Button::new(text).min_size(big)).clicked() {
+                            if armed {
+                                self.resign_armed = None;
+                                let loser = self.me().unwrap_or(self.game.side_to_move());
+                                self.game.resign(loser);
+                                self.reset_board_ui();
+                            } else {
+                                self.resign_armed = Some(Instant::now());
+                            }
+                        }
                     }
                 }
                 Mode::Online(on) => {

@@ -152,7 +152,7 @@ Your king can't touch the knight on e5, but it can crack the one on e3.",
     Step {
         section: "Demonic",
         title: "The stolen turn",
-        text: "Once per game, a Demonic player can turn the king over to move twice in a row. Not while in check, and the first move can't give check (the second may).\n\nTap \"Turn king over\", move the queen to c5, then take the rook on c8.",
+        text: "Once per game, a Demonic player can steal a turn and move twice in a row. Not while in check, and the first move can't give check (the second may).\n\nTap \"Steal\" (next to your name in a game), move the queen to c5, then take the rook on c8.",
         armies: ["Demonic", "Classic"],
         fen: "2r1k3/8/8/8/8/8/2Q5/4K3 w - - 0 1",
         select: None,
@@ -245,7 +245,12 @@ impl Tutorial {
     }
 
     fn marks(&self) -> Vec<Sq> {
-        STEPS[self.step].marks.iter().filter_map(|s| self.game.rules().parse_square(s)).collect()
+        let mut marks: Vec<Sq> = STEPS[self.step].marks.iter().filter_map(|s| self.game.rules().parse_square(s)).collect();
+        // A turned-over king (double move armed) gets a gold frame, as in a game.
+        if self.game.king_armed() {
+            marks.extend(self.game.position().royal_squares(self.game.side_to_move()));
+        }
+        marks
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, sprites: &mut SpriteCache, use_sprites: bool, peek: bool) -> TutorialAction {
@@ -321,13 +326,16 @@ impl Tutorial {
             // The Demonic double move needs its button here too.
             if self.game.can_turn_king() || self.game.king_armed() {
                 ui.add_space(4.0);
-                let mut armed = self.game.king_armed();
-                let label = if armed { "King turned over: make two moves (tap to cancel)" } else { "Turn king over" };
-                if ui.add(egui::Button::selectable(armed, label).min_size(Vec2::new(ui.available_width(), 38.0))).clicked() {
-                    armed = !armed;
-                    self.game.turn_king(armed);
-                    self.board.clear();
-                }
+                let armed = self.game.king_armed();
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::selectable(armed, "Steal").min_size(Vec2::new(0.0, 32.0)).corner_radius(12)).clicked() {
+                        self.game.turn_king(!armed);
+                        self.board.clear();
+                    }
+                    if armed {
+                        ui.label(RichText::new("Turn stolen: make two moves.").color(ACCENT));
+                    }
+                });
             } else if self.game.in_double_move() {
                 ui.label(RichText::new("Second move of the double move.").color(ACCENT));
             }

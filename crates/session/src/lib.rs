@@ -361,6 +361,16 @@ impl Game {
         }
     }
 
+    /// `color` gives up: the game ends as a win for the other side. Undo takes it back.
+    pub fn resign(&mut self, color: Color) {
+        if self.outcome.is_some() {
+            return;
+        }
+        self.cancel_cpu();
+        self.double_armed = false;
+        self.outcome = Some(GameOutcome::Win { winner: color.opposite(), reason: engine::WinReason::Resignation });
+    }
+
     /// Takes back moves until it is a human's turn again (or one move if nobody is human).
     pub fn undo(&mut self) {
         self.cancel_cpu();
@@ -512,6 +522,17 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(g.log().len() >= 6);
+    }
+
+    #[test]
+    fn resigning_ends_the_game_and_stops_the_cpu() {
+        let rules = variants::standard();
+        let mut g = Game::new(&rules, [PlayerKind::Human, PlayerKind::Cpu { level: 2 }]);
+        g.resign(Color::White);
+        assert_eq!(g.outcome(), Some(GameOutcome::Win { winner: Color::Black, reason: engine::WinReason::Resignation }));
+        assert!(!g.is_human_turn());
+        g.update();
+        assert!(!g.cpu_thinking() && g.log().is_empty());
     }
 
     #[test]

@@ -972,8 +972,13 @@ impl App {
         self.player_strip(ui, bottom_color, size, strip_h);
     }
 
-    fn player_strip(&self, ui: &mut egui::Ui, color: Color, width: f32, height: f32) {
+    fn player_strip(&mut self, ui: &mut egui::Ui, color: Color, width: f32, height: f32) {
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+        // The army's badge, between the turn dot and the name.
+        let icon_size = height.min(30.0);
+        let px = ((icon_size * ui.ctx().pixels_per_point()) as u32).div_ceil(16).max(1) * 16;
+        let army = self.game.rules().army(color).name.clone();
+        let icon = self.sprites.icon(ui.ctx(), &army, px);
         let p = ui.painter();
         // (Online games can also end by resignation, timeout or agreement.)
         let to_move = self.result_line().is_none() && self.game.side_to_move() == color;
@@ -988,7 +993,14 @@ impl App {
         p.circle_filled(c, 7.0, fill);
         p.circle_stroke(c, 7.0, Stroke::new(1.0, ring));
         let text_color = if to_move { Color32::WHITE } else { MUTED };
-        p.text(c + Vec2::new(16.0, 0.0), egui::Align2::LEFT_CENTER, self.player_label(color), FontId::proportional(16.0), text_color);
+        let mut text_x = 16.0;
+        if let Some(tex) = icon {
+            let icon_rect = egui::Rect::from_center_size(c + Vec2::new(16.0 + icon_size / 2.0, 0.0), Vec2::splat(icon_size));
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            p.image(tex, icon_rect, uv, Color32::WHITE);
+            text_x += icon_size + 4.0;
+        }
+        p.text(c + Vec2::new(text_x, 0.0), egui::Align2::LEFT_CENTER, self.player_label(color), FontId::proportional(16.0), text_color);
 
         // Clock, right-aligned: a highlighted pill while it runs, red when low.
         if let Mode::Online(on) = &self.mode

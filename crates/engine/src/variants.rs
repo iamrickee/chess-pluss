@@ -134,14 +134,9 @@ pub fn angelic_army() -> Army {
     }
 }
 
-/// How far Robotic diagonal moves (bishop, queen) reach.
-pub const ROBOTIC_DIAGONAL_RANGE: u8 = 3;
-
-/// Robotic: mobile machines on a horizontal conveyor belt. Rooks and the queen's
-/// sideways moves wrap around the side edges (file A <-> H) and may capture straight
-/// across the edge. Nothing wraps vertically or diagonally. Straight moves have
-/// unlimited range; diagonal moves (bishop, queen) reach at most
-/// [`ROBOTIC_DIAGONAL_RANGE`] squares. Knights jump 1 or 2 squares diagonally.
+/// Robotic: mobile machines on a horizontal conveyor belt. Rooks wrap around the side
+/// edges (file A <-> H) and may capture straight across the edge. Nothing else wraps;
+/// the queen, bishops and knights are ordinary.
 /// Pawns self-destruct when they capture (both pieces leave the board).
 /// No castling, no en passant.
 pub fn robotic_army() -> Army {
@@ -149,13 +144,10 @@ pub fn robotic_army() -> Army {
         name: "Robotic".into(),
         pieces: vec![
             king(),
-            PieceDef::new("Queen", 'Q', 880)
-                .wrapping_rider(vec![(1, 0), (-1, 0)], None, true, false, Both)
-                .rider(vec![(0, 1), (0, -1)], Both)
-                .limited_rider(diagonal(), ROBOTIC_DIAGONAL_RANGE, Both),
+            PieceDef::new("Queen", 'Q', 900).rider(all_directions(), Both),
             PieceDef::new("Rook", 'R', 520).wrapping_rider(orthogonal(), None, true, false, Both),
-            PieceDef::new("Bishop", 'B', 290).limited_rider(diagonal(), ROBOTIC_DIAGONAL_RANGE, Both),
-            PieceDef::new("Knight", 'N', 270).leaper([diagonal(), symmetric(2, 2)].concat(), Both),
+            PieceDef::new("Bishop", 'B', 330).rider(diagonal(), Both),
+            knight(),
             // A Robotic pawn that captures self-destructs along with its victim.
             pawn(&['Q', 'R', 'B', 'N']).self_destructs(),
         ],
@@ -199,24 +191,26 @@ pub fn geologic_army() -> Army {
 
 
 /// How far Undead sliders reach (separate so they can be tuned independently).
-pub const UNDEAD_QUEEN_RANGE: u8 = 5;
-pub const UNDEAD_ROOK_RANGE: u8 = 5;
-pub const UNDEAD_BISHOP_RANGE: u8 = 5;
+pub const UNDEAD_QUEEN_RANGE: u8 = 4;
+pub const UNDEAD_ROOK_RANGE: u8 = 4;
+pub const UNDEAD_BISHOP_RANGE: u8 = 4;
 
-/// Undead: the restless dead. Queen, rook and bishop reach at most 5 squares; the
+/// Undead: the restless dead. Queen, rook and bishop reach at most 4 squares; the
 /// knight, king and pawns are normal (pawns promote, no en passant). Respawn: when any
 /// undead piece other than the king or a pawn is captured, an undead pawn rises on that file's
-/// second rank (the undead side's), if the square is empty; otherwise it stays dead.
+/// second rank (the undead side's). An enemy piece standing there is destroyed (a
+/// capture that would destroy your own king is illegal), except that an armoured piece
+/// is only demoted and then no pawn rises; an undead piece there means no pawn rises.
 /// No castling, no en passant.
 pub fn undead_army() -> Army {
     Army {
         name: "Undead".into(),
         pieces: vec![
             king(),
-            PieceDef::new("Queen", 'Q', 820).limited_rider(all_directions(), UNDEAD_QUEEN_RANGE, Both).respawns('P'),
-            PieceDef::new("Rook", 'R', 450).limited_rider(orthogonal(), UNDEAD_ROOK_RANGE, Both).respawns('P'),
-            PieceDef::new("Bishop", 'B', 310).limited_rider(diagonal(), UNDEAD_BISHOP_RANGE, Both).respawns('P'),
-            PieceDef::new("Knight", 'N', 300).leaper(symmetric(1, 2), Both).respawns('P'),
+            PieceDef::new("Queen", 'Q', 820).limited_rider(all_directions(), UNDEAD_QUEEN_RANGE, Both).respawns('P').respawn_crushes(),
+            PieceDef::new("Rook", 'R', 450).limited_rider(orthogonal(), UNDEAD_ROOK_RANGE, Both).respawns('P').respawn_crushes(),
+            PieceDef::new("Bishop", 'B', 310).limited_rider(diagonal(), UNDEAD_BISHOP_RANGE, Both).respawns('P').respawn_crushes(),
+            PieceDef::new("Knight", 'N', 300).leaper(symmetric(1, 2), Both).respawns('P').respawn_crushes(),
             pawn(&['Q', 'R', 'B', 'N']),
         ],
         win_conditions: vec![WinCondition::Checkmate],

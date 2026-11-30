@@ -121,6 +121,10 @@ pub struct PieceDef {
     /// empty after the capture. Otherwise the piece is simply gone.
     #[cfg_attr(feature = "serde", serde(default))]
     pub respawn: Option<char>,
+    /// With `respawn`: the risen piece destroys an enemy piece standing on its square
+    /// (never a king) instead of failing to rise.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub respawn_crushes: bool,
     /// Conversion: enemy pieces this piece captures change sides instead of being
     /// removed (they become this army's piece with the same symbol, if it has one).
     #[cfg_attr(feature = "serde", serde(default))]
@@ -172,6 +176,7 @@ impl PieceDef {
             resets_move_clock: false,
             armour: None,
             respawn: None,
+            respawn_crushes: false,
             self_destructs: false,
             converts: None,
             cannot_capture: Vec::new(),
@@ -261,6 +266,12 @@ impl PieceDef {
     /// See [`PieceDef::respawn`].
     pub fn respawns(mut self, as_symbol: char) -> Self {
         self.respawn = Some(as_symbol.to_ascii_uppercase());
+        self
+    }
+
+    /// See [`PieceDef::respawn_crushes`].
+    pub fn respawn_crushes(mut self) -> Self {
+        self.respawn_crushes = true;
         self
     }
 

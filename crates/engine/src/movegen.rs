@@ -16,7 +16,7 @@ impl Position {
         let us = self.side;
         moves.retain(|&m| {
             self.make_move(m);
-            let ok = !self.in_check(us);
+            let ok = !self.left_royal_unsafe(us);
             self.unmake_move();
             ok
         });

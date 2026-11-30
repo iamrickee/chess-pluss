@@ -89,26 +89,6 @@ pub const STEPS: &[Step] = &[
     },
     Step {
         section: "Robotic",
-        title: "Robotic queen and bishops",
-        text: "The queen wraps too, but only when moving sideways. Straight moves have unlimited range; diagonal moves (queen and bishops) reach 3 squares.",
-        armies: ["Robotic", "Classic"],
-        fen: "4k3/8/8/8/3PQ3/8/8/4K3 w - - 0 1",
-        select: Some("e4"),
-        marks: &["c4"],
-        try_move: Some("e4c4"),
-    },
-    Step {
-        section: "Robotic",
-        title: "Robotic knights",
-        text: "Knights jump 1 or 2 squares diagonally, over anything in the way.",
-        armies: ["Robotic", "Classic"],
-        fen: "4k3/8/8/4P3/3N4/8/8/4K3 w - - 0 1",
-        select: Some("d4"),
-        marks: &["f6"],
-        try_move: Some("d4f6"),
-    },
-    Step {
-        section: "Robotic",
         title: "Self-destructing pawns",
         text: "Robotic pawns self-destruct when they capture: the pawn and its victim both leave the board. So a capture onto the last rank never promotes, but a plain push still does.\n\nTake the knight on d5 and watch both go.",
         armies: ["Robotic", "Classic"],
@@ -201,13 +181,25 @@ Your king can't touch the knight on e5, but it can crack the one on e3.",
     },
     Step {
         section: "Undead",
+        title: "Crushed by the dead",
+        text: "If an enemy piece is standing where the pawn rises, it is destroyed. (A capture that would destroy your own king isn't allowed.) If an Undead piece is there, nothing rises.
+
+Your bishop is on e2. Take the knight anyway and watch.",
+        armies: ["Undead", "Classic"],
+        fen: "4k3/8/8/3p4/4N3/8/4b3/K7 b - - 0 1",
+        select: Some("d5"),
+        marks: &["e2"],
+        try_move: Some("d5e4"),
+    },
+    Step {
+        section: "Undead",
         title: "Undead reach",
-        text: "Undead queens, rooks and bishops reach at most 5 squares. Everything else moves as in ordinary chess, and Undead pawns promote as usual.",
+        text: "Undead queens, rooks and bishops reach at most 4 squares. Everything else moves as in ordinary chess, and Undead pawns promote as usual.",
         armies: ["Undead", "Classic"],
         fen: "4k3/8/8/8/8/8/8/R3K3 w - - 0 1",
         select: Some("a1"),
-        marks: &["a6"],
-        try_move: Some("a1a6"),
+        marks: &["a5"],
+        try_move: Some("a1a5"),
     },
 ];
 
@@ -451,5 +443,14 @@ mod tests {
         let mut g = step("The dead rise");
         play(&mut g, "d5e4");
         assert_eq!(board_fen(&g), "4k3/8/8/8/4p3/8/4P3/K7", "an Undead pawn rises on e2");
+
+        let mut g = step("Crushed by the dead");
+        play(&mut g, "d5e4");
+        assert_eq!(board_fen(&g), "4k3/8/8/8/4p3/8/4P3/K7", "the black bishop on e2 is crushed");
+
+        let g = step("Undead reach");
+        let a1 = g.rules().parse_square("a1").unwrap();
+        let reach: Vec<String> = g.legal_moves_from(a1).iter().map(|&m| g.position().move_uci(m)).collect();
+        assert!(reach.contains(&"a1a5".into()) && !reach.contains(&"a1a6".into()));
     }
 }

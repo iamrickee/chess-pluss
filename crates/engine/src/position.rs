@@ -60,6 +60,8 @@ pub(crate) struct Undo {
     captured: Option<(Piece, Sq)>,
     /// Square where a captured piece's respawn rose, if any.
     respawned: Option<Sq>,
+    /// Enemy piece destroyed by a rising respawn (see `PieceDef::respawn_crushes`).
+    crushed: Option<(Piece, Sq)>,
     ep: Option<EpInfo>,
     halfmove: u32,
     unmoved: SqSet,
@@ -416,6 +418,7 @@ impl Position {
             moved,
             captured: None,
             respawned: None,
+            crushed: None,
             ep: self.ep,
             halfmove: self.halfmove,
             unmoved: self.unmoved,
@@ -503,7 +506,9 @@ impl Position {
                     h ^= z.piece(placed, m.to);
                 }
                 // Respawn: the captured piece rises again on its owner's second rank,
-                // same file, if that square is empty.
+                // same file, if that square is empty (or, for crushing respawns, holds
+                // an enemy piece, which is destroyed: even a king, which makes the
+                // capture illegal, see `left_royal_unsafe`).
                 if let Some((c, cap_sq)) = undo.captured
                     && let Some(kind) = self.rules.piece(c.kind).respawn_as
                 {
@@ -512,7 +517,33 @@ impl Position {
                         Color::Black => self.rules.spec.height - 2,
                     };
                     let grave = self.rules.square(self.rules.file(cap_sq), rank);
-                    if self.board[grave as usize].is_none() {
+                    let occupant = self.board[grave as usize];
+                    let can_rise = match occupant {
+                        None => true,
+                        Some(o) => {
+                            self.rules.piece(c.kind).def.respawn_crushes
+                                && o.color != c.color
+                            }
+                    };
+                    // Armour holds: an armoured enemy piece is cracked (demoted) instead of
+                    // destroyed, and no pawn rises.
+                    let armoured = occupant
+                        .filter(|o| can_rise && o.color != c.color)
+                        .and_then(|o| self.rules.piece(o.kind).demote_to.map(|d| (o, d)));
+                    if let Some((o, demote)) = armoured {
+                        let cracked = Piece { kind: demote, color: o.color };
+                        self.board[grave as usize] = Some(cracked);
+                        h ^= z.piece(o, grave) ^ z.piece(cracked, grave);
+                        undo.crushed = Some((o, grave));
+                    } else if can_rise {
+                        if let Some(o) = occupant {
+                            h ^= z.piece(o, grave);
+                            undo.crushed = Some((o, grave));
+                            if self.unmoved.contains(grave) {
+                                self.unmoved.remove(grave);
+                                h ^= z.unmoved[grave as usize];
+                            }
+                        }
                         let risen = Piece { kind, color: c.color };
                         self.board[grave as usize] = Some(risen);
                         h ^= z.piece(risen, grave);
@@ -583,6 +614,9 @@ impl Position {
             _ => {
                 if let Some(grave) = u.respawned {
                     self.board[grave as usize] = None;
+                }
+                if let Some((p, sq)) = u.crushed {
+                    self.board[sq as usize] = Some(p);
                 }
                 self.board[m.to as usize] = None;
                 self.board[m.from as usize] = Some(u.moved);
@@ -695,6 +729,15 @@ impl Position {
     }
 
     /// Is any royal piece of `color` attacked?
+    /// After making a move for `color`: is that move illegal because it leaves a
+    /// royal piece of `color` attacked, or destroyed one (a crushing respawn)?
+    pub fn left_royal_unsafe(&self, color: Color) -> bool {
+        let crushed_own_royal = self.undo.last().and_then(|u| u.crushed).is_some_and(|(p, _)| {
+            p.color == color && self.rules.piece(p.kind).def.royal
+        });
+        crushed_own_royal || self.in_check(color)
+    }
+
     pub fn in_check(&self, color: Color) -> bool {
         let them = color.opposite();
         self.board.iter().enumerate().any(|(i, p)| {

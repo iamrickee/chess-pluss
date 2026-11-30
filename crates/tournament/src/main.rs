@@ -3,6 +3,7 @@
 //! ```text
 //! cargo run -p tournament --release -- [--games N] [--ms MS] [--depth D] [--threads T]
 //!                                      [--armies Classic,Undead,...] [--max-plies P]
+//!                                      [--stats FILE]
 //! ```
 //!
 //! Every pair of different armies plays `--games` games (colours alternate), each
@@ -15,6 +16,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+mod stats;
+
 use engine::search::{self, SearchLimits};
 use engine::variants::{self, Setup};
 use engine::{Color, DrawReason, GameOutcome};
@@ -26,6 +29,8 @@ struct Config {
     threads: usize,
     armies: Vec<String>,
     max_plies: usize,
+    /// Write per-matchup game statistics (and a few move lists) to this file.
+    stats: Option<String>,
 }
 
 fn parse_args() -> Config {
@@ -36,6 +41,7 @@ fn parse_args() -> Config {
         threads: std::thread::available_parallelism().map_or(4, |n| n.get().saturating_sub(1).max(1)),
         armies: variants::ARMY_NAMES.iter().map(|s| s.to_string()).collect(),
         max_plies: 300,
+        stats: None,
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -47,6 +53,7 @@ fn parse_args() -> Config {
             "--depth" => c.depth = val.parse().expect("--depth D"),
             "--threads" => c.threads = val.parse().expect("--threads T"),
             "--max-plies" => c.max_plies = val.parse().expect("--max-plies P"),
+            "--stats" => c.stats = Some(val.clone()),
             "--armies" => c.armies = val.split(',').map(|s| s.trim().to_string()).collect(),
             "-h" | "--help" => {
                 println!("see crates/tournament/src/main.rs for options");
@@ -80,6 +87,7 @@ struct GameResult {
     end: End,
     plies: usize,
     doubles_used: usize,
+    log: Option<stats::GameLog>,
 }
 
 fn play_game(white: &str, black: &str, seed: u64, cfg: &Config) -> GameResult {
@@ -87,6 +95,7 @@ fn play_game(white: &str, black: &str, seed: u64, cfg: &Config) -> GameResult {
     let mut pos = rules.start_position();
     let stop = AtomicBool::new(false);
     let mut doubles_used = 0;
+    let mut events = cfg.stats.is_some().then(Vec::new);
     let mut plies = 0;
     let (white_points, end) = loop {
         if let Some(o) = pos.outcome() {
@@ -116,10 +125,15 @@ fn play_game(white: &str, black: &str, seed: u64, cfg: &Config) -> GameResult {
         let res = search::search(&pos, &limits, &stop);
         let m = res.best_move.expect("legal moves exist");
         doubles_used += m.double as usize;
-        pos.make_move(m);
+        if let Some(events) = events.as_mut() {
+            events.push(stats::record(&mut pos, m, plies + 1));
+        } else {
+            pos.make_move(m);
+        }
         plies += 1;
     };
-    GameResult { white: white.into(), black: black.into(), white_points, end, plies, doubles_used }
+    let log = events.map(|events| stats::GameLog { white: white.into(), black: black.into(), white_points, events });
+    GameResult { white: white.into(), black: black.into(), white_points, end, plies, doubles_used, log }
 }
 
 fn main() {
@@ -166,6 +180,11 @@ fn main() {
     let results: Vec<GameResult> = rx.into_iter().collect();
     eprintln!("\rdone in {:.0?}            ", start.elapsed());
     report(&cfg, &results);
+    if let Some(path) = &cfg.stats {
+        let logs: Vec<stats::GameLog> = results.into_iter().filter_map(|r| r.log).collect();
+        std::fs::write(path, stats::report(&logs, 6)).expect("write stats file");
+        println!("Stats written to {path}");
+    }
 }
 
 fn report(cfg: &Config, results: &[GameResult]) {

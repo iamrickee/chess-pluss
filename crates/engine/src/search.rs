@@ -312,7 +312,7 @@ impl Searcher<'_> {
         let mut best = stand;
         for m in moves {
             pos.make_move(m);
-            if check_legal && pos.in_check(us) {
+            if check_legal && pos.left_royal_unsafe(us) {
                 pos.unmake_move();
                 continue;
             }

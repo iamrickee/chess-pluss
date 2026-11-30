@@ -74,15 +74,16 @@ fn black_undead_rise_on_their_own_second_rank() {
 }
 
 #[test]
-fn blocked_grave_means_the_piece_stays_dead() {
+fn own_piece_on_the_grave_means_the_piece_stays_dead() {
     // Own rook on d2 occupies the grave.
     let mut pos = undead_vs("Classic", "3rk3/8/8/3N4/8/8/3R4/4K3 b - - 0 1");
     play(&mut pos, "d8d5");
     assert_eq!(board(&pos), "4k3/8/8/3r4/8/8/3R4/4K3");
-    // Captured on the grave square itself: the capturer stands there now.
+    // Captured on the grave square itself: the pawn rises under the capturer and
+    // destroys it.
     let mut pos = undead_vs("Classic", "3rk3/8/8/8/8/8/3B4/4K3 b - - 0 1");
     play(&mut pos, "d8d2");
-    assert_eq!(board(&pos), "4k3/8/8/8/8/8/3r4/4K3");
+    assert_eq!(board(&pos), "4k3/8/8/8/8/8/3P4/4K3");
 }
 
 #[test]
@@ -102,10 +103,10 @@ fn every_piece_but_pawns_respawns() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn sliders_reach_five_squares() {
+fn sliders_reach_four_squares() {
     let mut pos = undead_vs("Classic", "4k3/8/8/8/8/8/1Q6/7K w - - 0 1");
     let q = moves_from(&mut pos, "b2");
-    assert!(q.contains(&"b2g7".to_string()) && !q.contains(&"b2h8".to_string()), "{q:?}");
+    assert!(q.contains(&"b2f6".to_string()) && !q.contains(&"b2g7".to_string()), "{q:?}");
 }
 
 #[test]
@@ -276,4 +277,62 @@ fn cpu_can_search_undead_positions() {
         assert!(pos.legal_moves().contains(&m));
         pos.make_move(m);
     }
+}
+
+#[test]
+fn rising_pawn_crushes_an_enemy_piece_on_its_square() {
+    // Black (Undead) knight e4, white rook e1 takes it; a white bishop sits on e7, the
+    // Undead pawn's square: the pawn rises there and the bishop is destroyed.
+    let mut pos = classic_vs_undead("4k3/4B3/8/8/4n3/8/8/4RK2 w - - 0 1");
+    let before = pos.to_fen();
+    play(&mut pos, "e1e4");
+    assert_eq!(board(&pos), "4k3/4p3/8/8/4R3/8/8/5K2");
+    pos.unmake_move();
+    assert_eq!(pos.to_fen(), before, "unmake restores the crushed piece");
+}
+
+#[test]
+fn rising_pawn_crushes_the_capturer_itself() {
+    // The Undead knight stands on its own second rank (e7); capturing it there means
+    // the pawn rises under the capturer.
+    let mut pos = classic_vs_undead("4k3/4n3/8/8/8/8/8/4RK2 w - - 0 1");
+    let before = pos.to_fen();
+    play(&mut pos, "e1e7");
+    assert_eq!(board(&pos), "4k3/4p3/8/8/8/8/8/5K2");
+    pos.unmake_move();
+    assert_eq!(pos.to_fen(), before);
+}
+
+#[test]
+fn a_capture_that_would_crush_your_own_king_is_illegal() {
+    // White king on e7, the pawn's square for the e-file: White can't take the
+    // Undead knight on e5 (the rising pawn would destroy the king), but can take a pawn.
+    let mut pos = classic_vs_undead("k7/4K3/8/3pn3/8/8/8/4R3 w - - 0 1");
+    assert!(pos.parse_uci("e1e5").is_none(), "would crush the king");
+    assert!(pos.parse_uci("e7d6").is_some() && pos.parse_uci("e1e2").is_some());
+    let mut pos = classic_vs_undead("k7/4K3/8/3p4/8/8/8/3R4 w - - 0 1");
+    assert!(pos.parse_uci("d1d5").is_some(), "pawns don't respawn, so taking one is fine");
+}
+
+#[test]
+fn a_capture_whose_risen_pawn_would_check_you_is_illegal() {
+    // White king d6; the pawn rising on e7 would attack d6, so Rxe4 is illegal.
+    let mut pos = classic_vs_undead("k7/8/3K4/8/4n3/8/8/4R3 w - - 0 1");
+    assert!(pos.parse_uci("e1e4").is_none());
+}
+
+#[test]
+fn rising_pawn_only_cracks_armour_and_does_not_rise() {
+    // Undead (White) knight e4, taken by the Geologic rook from e6; a Geologic rook stands
+    // on e2, where the pawn would rise: it cracks into a pawn and nothing rises.
+    let mut pos = undead_vs("Geologic", "4k3/8/4r3/8/4N3/8/4r3/K7 b - - 0 1");
+    let before = pos.to_fen();
+    play(&mut pos, "e6e4");
+    assert_eq!(board(&pos), "4k3/8/8/8/4r3/8/4p3/K7");
+    pos.unmake_move();
+    assert_eq!(pos.to_fen(), before);
+    // Captured on the grave square itself: the Geologic capturer cracks where it stands.
+    let mut pos = undead_vs("Geologic", "4k3/8/8/8/4r3/8/4N3/K7 b - - 0 1");
+    play(&mut pos, "e4e2");
+    assert_eq!(board(&pos), "4k3/8/8/8/8/8/4p3/K7");
 }

@@ -25,9 +25,8 @@ pub fn info(army: &str) -> ArmyInfo {
         "Robotic" => ArmyInfo {
             tagline: "Machines on a conveyor belt.",
             rules: &[
-                "Rooks, and the queen moving sideways, wrap around the side edge (a \u{2194} h). They can capture right across the edge.",
-                "Straight moves have unlimited range; diagonal moves (bishop, queen) reach 3 squares.",
-                "Knights jump 1 or 2 squares diagonally, over anything.",
+                "Rooks wrap around the side edge (a \u{2194} h), and can capture right across it.",
+                "Everything else moves as in ordinary chess.",
                 "Pawns self-destruct when they capture: both pieces leave the board (so a capture never promotes).",
             ],
         },
@@ -51,8 +50,10 @@ pub fn info(army: &str) -> ArmyInfo {
         "Undead" => ArmyInfo {
             tagline: "The dead rise again.",
             rules: &[
-                "When an Undead queen, rook, bishop or knight is captured, an Undead pawn rises on that file's second rank, if the square is empty.",
-                "Queen, rook and bishop reach at most 5 squares.",
+                "When an Undead queen, rook, bishop or knight is captured, an Undead pawn rises on that file's second rank.",
+                "An enemy piece on that square is destroyed (you can't make a capture that would destroy your own king). If an Undead piece is there, nothing rises.",
+                "Geologic armour holds: a Geologic piece on that square cracks into a pawn instead, and nothing rises.",
+                "Queen, rook and bishop reach at most 4 squares.",
             ],
         },
         _ => ArmyInfo { tagline: "", rules: &[] },

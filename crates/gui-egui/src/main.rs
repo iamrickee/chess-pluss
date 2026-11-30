@@ -185,6 +185,9 @@ struct App {
     tutorial: Option<tutorial::Tutorial>,
     /// Tap or hover a piece you can't move to see its range.
     show_ranges: bool,
+    /// The browser's Back button during a game asks before leaving.
+    back: web::BackGuard,
+    leave_prompt: bool,
     #[cfg(target_arch = "wasm32")]
     cpu_backend: web_worker::WorkerBackend,
 }
@@ -222,6 +225,8 @@ impl App {
             invite: web::url_room(),
             tutorial: None,
             show_ranges: web::load_flag(RANGES_KEY).unwrap_or(true),
+            back: web::BackGuard::new(ctx),
+            leave_prompt: false,
             #[cfg(target_arch = "wasm32")]
             cpu_backend: web_worker::WorkerBackend::default(),
         };
@@ -687,6 +692,25 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll_online(&ctx);
+        // Browser Back: the tutorial goes to the menu; a game asks first.
+        if self.back.update(self.screen != Screen::Menu) {
+            match self.screen {
+                Screen::Tutorial => self.screen = Screen::Menu,
+                Screen::Play => {
+                    self.leave_prompt = true;
+                    // Going back may have dropped the room from the address bar.
+                    if let Mode::Online(on) = &self.mode
+                        && let Some(code) = &on.code
+                    {
+                        web::set_url_room(Some(code));
+                    }
+                }
+                Screen::Menu => {}
+            }
+        }
+        if self.screen != Screen::Play {
+            self.leave_prompt = false;
+        }
         if let Mode::Online(on) = &self.mode
             && on.clock_running()
         {
@@ -722,6 +746,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(Duration::from_secs(4).saturating_sub(shown.elapsed()));
         }
         self.promotion_picker(&ctx);
+        self.leave_dialog(&ctx);
     }
 }
 
@@ -1412,6 +1437,47 @@ impl App {
         });
         if cancel {
             self.leave_online();
+        }
+    }
+
+    /// "Leave this game?" after the browser's Back button.
+    fn leave_dialog(&mut self, ctx: &egui::Context) {
+        if !self.leave_prompt {
+            return;
+        }
+        let unfinished = self.result_line().is_none();
+        let online = matches!(self.mode, Mode::Online(_));
+        let note = match (online, unfinished) {
+            (true, true) => Some("Leaving forfeits the game."),
+            (false, true) => Some("This game will be lost."),
+            _ => None,
+        };
+        let mut leave = false;
+        let modal = egui::Modal::new(Id::unique("leave-game")).show(ctx, |ui| {
+            ui.set_max_width(320.0);
+            ui.label(RichText::new("Leave this game?").strong().size(19.0));
+            if let Some(note) = note {
+                ui.label(RichText::new(note).color(MUTED));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let big = Vec2::new(0.0, 38.0);
+                if ui.add(egui::Button::new(RichText::new("Leave").color(DANGER)).min_size(big)).clicked() {
+                    leave = true;
+                }
+                primary_button_sized(ui, "Stay", big).clicked()
+            })
+            .inner
+        });
+        if leave {
+            self.leave_prompt = false;
+            if online {
+                self.leave_online();
+            } else {
+                self.screen = Screen::Menu;
+            }
+        } else if modal.inner || modal.should_close() {
+            self.leave_prompt = false;
         }
     }
 

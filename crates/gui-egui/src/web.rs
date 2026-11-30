@@ -90,6 +90,66 @@ mod imp {
         share.call1(&nav, &data).is_ok()
     }
 
+    /// Catches the browser's Back button while a game or the tutorial is open: an
+    /// extra history entry is kept while guarded, so Back only removes that entry
+    /// (reported by `update`) instead of leaving the page.
+    pub struct BackGuard {
+        armed: bool,
+        /// Leftover entry being removed after the game ended (its `popstate` is ignored).
+        settling: bool,
+        state: std::rc::Rc<GuardState>,
+    }
+
+    #[derive(Default)]
+    struct GuardState {
+        popped: std::cell::Cell<bool>,
+        ignore: std::cell::Cell<u32>,
+    }
+
+    impl BackGuard {
+        pub fn new(ctx: &eframe::egui::Context) -> Self {
+            let state = std::rc::Rc::new(GuardState::default());
+            if let Some(w) = window() {
+                let s = std::rc::Rc::clone(&state);
+                let ctx = ctx.clone();
+                let on_pop = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| {
+                    if s.ignore.get() > 0 {
+                        s.ignore.set(s.ignore.get() - 1);
+                    } else {
+                        s.popped.set(true);
+                    }
+                    ctx.request_repaint();
+                });
+                let _ = w.add_event_listener_with_callback("popstate", on_pop.as_ref().unchecked_ref());
+                on_pop.forget();
+            }
+            BackGuard { armed: false, settling: false, state }
+        }
+
+        /// Call every frame with whether Back should be caught. Returns true when Back
+        /// was pressed while caught (the guard re-arms itself if still wanted).
+        pub fn update(&mut self, guard: bool) -> bool {
+            let Some(history) = window().and_then(|w| w.history().ok()) else { return false };
+            let pressed = self.state.popped.replace(false) && self.armed;
+            if pressed {
+                self.armed = false;
+            }
+            if guard && !self.armed {
+                self.armed = history.push_state(&JsValue::from_str("chess-pluss-guard"), "").is_ok();
+            } else if !guard && self.armed {
+                // Done: drop the extra entry so Back on the menu leaves the page.
+                self.armed = false;
+                self.state.ignore.set(self.state.ignore.get() + 1);
+                self.settling = history.back().is_ok();
+            }
+            if self.settling && !self.armed && self.state.ignore.get() == 0 {
+                // The entry we went back to may still name a room.
+                self.settling = false;
+                set_url_room(None);
+            }
+            pressed
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -112,6 +172,16 @@ mod imp {
     pub fn save_flag(_key: &str, _on: bool) {}
     pub fn share(_title: &str, _url: &str) -> bool {
         false
+    }
+    /// No browser Back button natively.
+    pub struct BackGuard;
+    impl BackGuard {
+        pub fn new(_ctx: &eframe::egui::Context) -> Self {
+            BackGuard
+        }
+        pub fn update(&mut self, _guard: bool) -> bool {
+            false
+        }
     }
 }
 

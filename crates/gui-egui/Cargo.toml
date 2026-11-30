@@ -25,5 +25,5 @@ wasm-bindgen-futures = "0.4.80"
 js-sys = "0.3.107"
 web-sys = { version = "0.3.107", features = [
     "Window", "Document", "Element", "HtmlCanvasElement", "Worker", "MessageEvent",
-    "WebSocket", "CloseEvent", "Event", "Location", "History", "Storage", "Navigator",
+    "WebSocket", "CloseEvent", "Event", "EventTarget", "Location", "History", "Storage", "Navigator",
 ] }

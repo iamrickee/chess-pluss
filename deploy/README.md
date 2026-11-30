@@ -97,6 +97,11 @@ cd deploy && sudo docker compose up -d --build
 sudo docker image prune -f                  # remove the old image layers
 ```
 
+The Dockerfile keeps compiled dependencies in Docker's build cache, so updates only
+recompile the game's own crates: a few minutes instead of the first build's half hour.
+Don't run `docker builder prune` routinely; it empties that cache (fine if disk gets tight,
+the next build is just slow again).
+
 Restarting ends online games in progress (rooms live in memory). Players with the old page
 open are told to reload when the version changed.
 
@@ -114,9 +119,9 @@ curl http://127.0.0.1:8081/healthz
 ```
 
 Then add a web server site for that domain pointing at its port (steps 5-6), and run
-certbot for it. A clone without `.env` is named `deploy` and uses port 8080. Every
-copy compiles separately, so check disk space (`df -h /`) and clear the build cache
-afterwards (`sudo docker builder prune -f`).
+certbot for it. A clone without `.env` is named `deploy` and uses port 8080. The copies
+share one build cache, so once one copy has built, the others build quickly too. Keep an
+eye on disk space (`df -h /`).
 
 To run a different version in a copy, check out a branch or tag there
 (`sudo git checkout v0.2.0`) before building.

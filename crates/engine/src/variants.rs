@@ -9,7 +9,7 @@ use crate::rules::*;
 pub const STANDARD_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 /// Every selectable army, in menu order.
-pub const ARMY_NAMES: [&str; 6] = ["Classic", "Angelic", "Robotic", "Geologic", "Demonic", "Undead"];
+pub const ARMY_NAMES: [&str; 6] = ["Classic", "Angelic", "Robotic", "Geologic", "Demonic", "Necrotic"];
 
 pub fn army(name: &str) -> Option<Army> {
     match name {
@@ -17,7 +17,7 @@ pub fn army(name: &str) -> Option<Army> {
         "Angelic" => Some(angelic_army()),
         "Robotic" => Some(robotic_army()),
         "Geologic" => Some(geologic_army()),
-        "Undead" => Some(undead_army()),
+        "Necrotic" => Some(necrotic_army()),
         "Demonic" => Some(demonic_army()),
         _ => None,
     }
@@ -190,26 +190,26 @@ pub fn geologic_army() -> Army {
 }
 
 
-/// How far Undead sliders reach (separate so they can be tuned independently).
-pub const UNDEAD_QUEEN_RANGE: u8 = 4;
-pub const UNDEAD_ROOK_RANGE: u8 = 4;
-pub const UNDEAD_BISHOP_RANGE: u8 = 4;
+/// How far Necrotic sliders reach (separate so they can be tuned independently).
+pub const NECROTIC_QUEEN_RANGE: u8 = 4;
+pub const NECROTIC_ROOK_RANGE: u8 = 4;
+pub const NECROTIC_BISHOP_RANGE: u8 = 4;
 
-/// Undead: the restless dead. Queen, rook and bishop reach at most 4 squares; the
+/// Necrotic: the restless dead. Queen, rook and bishop reach at most 4 squares; the
 /// knight, king and pawns are normal (pawns promote, no en passant). Respawn: when any
-/// undead piece other than the king or a pawn is captured, an undead pawn rises on that file's
-/// second rank (the undead side's). An enemy piece standing there is destroyed (a
+/// necrotic piece other than the king or a pawn is captured, a necrotic pawn rises on that file's
+/// second rank (the necrotic side's). An enemy piece standing there is destroyed (a
 /// capture that would destroy your own king is illegal), except that an armoured piece
-/// is only demoted and then no pawn rises; an undead piece there means no pawn rises.
+/// is only demoted and then no pawn rises; a necrotic piece there means no pawn rises.
 /// No castling, no en passant.
-pub fn undead_army() -> Army {
+pub fn necrotic_army() -> Army {
     Army {
-        name: "Undead".into(),
+        name: "Necrotic".into(),
         pieces: vec![
             king(),
-            PieceDef::new("Queen", 'Q', 820).limited_rider(all_directions(), UNDEAD_QUEEN_RANGE, Both).respawns('P').respawn_crushes(),
-            PieceDef::new("Rook", 'R', 450).limited_rider(orthogonal(), UNDEAD_ROOK_RANGE, Both).respawns('P').respawn_crushes(),
-            PieceDef::new("Bishop", 'B', 310).limited_rider(diagonal(), UNDEAD_BISHOP_RANGE, Both).respawns('P').respawn_crushes(),
+            PieceDef::new("Queen", 'Q', 820).limited_rider(all_directions(), NECROTIC_QUEEN_RANGE, Both).respawns('P').respawn_crushes(),
+            PieceDef::new("Rook", 'R', 450).limited_rider(orthogonal(), NECROTIC_ROOK_RANGE, Both).respawns('P').respawn_crushes(),
+            PieceDef::new("Bishop", 'B', 310).limited_rider(diagonal(), NECROTIC_BISHOP_RANGE, Both).respawns('P').respawn_crushes(),
             PieceDef::new("Knight", 'N', 300).leaper(symmetric(1, 2), Both).respawns('P').respawn_crushes(),
             pawn(&['Q', 'R', 'B', 'N']),
         ],

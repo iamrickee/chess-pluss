@@ -43,7 +43,7 @@ const BLACK_FILL: &str = "#34343c";
 const BLACK_STROKE: &str = "#0e0e10";
 
 /// Every army that has art, in display order (some may not be playable yet).
-pub const STYLED_ARMIES: [&str; 6] = ["Classic", "Angelic", "Robotic", "Geologic", "Demonic", "Undead"];
+pub const STYLED_ARMIES: [&str; 6] = ["Classic", "Angelic", "Robotic", "Geologic", "Demonic", "Necrotic"];
 
 /// Piece symbols drawn for every army, with display names.
 pub const PIECE_SYMBOLS: [(char, &str); 6] =
@@ -102,9 +102,9 @@ pub fn style_for_army(army_name: &str) -> Option<ArmyStyle> {
             white: Palette { fill: "#f7a9c0", stroke: "#4a0f1c", accent: "#fff1d0", wing: "none" },
             black: Palette { fill: "#b3202f", stroke: "#22040a", accent: "#ffcf6b", wing: "none" },
         }),
-        // Undead identity: pale vs dark green, glowing eyes (`wing` = bone/crown colour).
-        "Undead" => Some(ArmyStyle {
-            slug: "undead",
+        // Necrotic identity: pale vs dark green, glowing eyes (`wing` = bone/crown colour).
+        "Necrotic" => Some(ArmyStyle {
+            slug: "necrotic",
             white: Palette { fill: "#bcd9a4", stroke: "#1c3015", accent: "#7dff4a", wing: "#e3dcae" },
             black: Palette { fill: "#3d6b37", stroke: "#0b1709", accent: "#a6ff5c", wing: "#9b9457" },
         }),
@@ -128,9 +128,28 @@ pub fn template(slug: &str, symbol: char) -> Option<&'static str> {
         "robotic" => army!("robotic": 'K', 'Q', 'R', 'B', 'N', 'P'),
         "geologic" => army!("geologic": 'K', 'Q', 'R', 'B', 'N', 'P'),
         "demonic" => army!("demonic": 'K', 'Q', 'R', 'B', 'N', 'P'),
-        "undead" => army!("undead": 'K', 'Q', 'R', 'B', 'N', 'P'),
+        "necrotic" => army!("necrotic": 'K', 'Q', 'R', 'B', 'N', 'P'),
         _ => None,
     }
+}
+
+/// Flat badge icon for an army (menu buttons and the like), by its `Army::name`.
+pub fn army_icon_svg(army_name: &str) -> Option<&'static str> {
+    let slug = style_for_army(army_name)?.slug;
+    macro_rules! icons {
+        ($($s:literal),*) => {
+            match slug {
+                $($s => Some(include_str!(concat!("../../../assets/icons/", $s, ".svg"))),)*
+                _ => None,
+            }
+        };
+    }
+    icons!("classic", "angelic", "robotic", "geologic", "demonic", "necrotic")
+}
+
+/// Rasterised army icon (premultiplied RGBA8, `size`×`size`).
+pub fn render_army_icon(army_name: &str, size: u32) -> Option<Vec<u8>> {
+    render_rgba(army_icon_svg(army_name)?, size)
 }
 
 /// Final SVG for a piece with its side's colours applied.
@@ -169,6 +188,14 @@ pub fn render_piece(army_name: &str, symbol: char, color: Color, size: u32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_army_icons_render() {
+        for army in STYLED_ARMIES {
+            let px = render_army_icon(army, 64).expect("renders");
+            assert!(px.chunks(4).filter(|p| p[3] > 0).count() > 64 * 64 / 5, "{army} icon is mostly blank");
+        }
+    }
 
     #[test]
     fn all_army_pieces_render() {

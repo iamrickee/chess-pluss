@@ -16,9 +16,23 @@ const PEEK: Color32 = Color32::from_rgb(220, 110, 60);
 #[derive(Default)]
 pub struct SpriteCache {
     textures: HashMap<(String, char, Color, u32), Option<egui::TextureHandle>>,
+    icons: HashMap<(String, u32), Option<egui::TextureHandle>>,
 }
 
 impl SpriteCache {
+    /// An army's badge icon at `px` pixels (None for armies without one).
+    pub fn icon(&mut self, ctx: &egui::Context, army: &str, px: u32) -> Option<egui::TextureId> {
+        self.icons
+            .entry((army.to_string(), px))
+            .or_insert_with(|| {
+                let rgba = sprites::render_army_icon(army, px)?;
+                let image = egui::ColorImage::from_rgba_premultiplied([px as usize, px as usize], &rgba);
+                Some(ctx.load_texture(format!("icon-{army}-{px}"), image, egui::TextureOptions::LINEAR))
+            })
+            .as_ref()
+            .map(|t| t.id())
+    }
+
     pub fn get(&mut self, ctx: &egui::Context, p: &PieceView, px: u32) -> Option<egui::TextureId> {
         let key = (p.army.clone(), p.symbol, p.color, px);
         self.textures

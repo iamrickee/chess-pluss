@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Robot head with antenna and glowing eyes. -->
+  <line x1="50" y1="30" x2="50" y2="15" stroke="#3d4a57" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="50" cy="12" r="6" fill="#4fc3f7" stroke="#1f5f7a" stroke-width="2.5"/>
+  <circle cx="48" cy="10" r="2" fill="#ffffff" opacity="0.7"/>
+  <rect x="13" y="45" width="9" height="20" rx="3" fill="#6f7d8b" stroke="#3d4a57" stroke-width="2.5"/>
+  <rect x="78" y="45" width="9" height="20" rx="3" fill="#6f7d8b" stroke="#3d4a57" stroke-width="2.5"/>
+  <rect x="21" y="29" width="58" height="52" rx="11" fill="#a3b1bf" stroke="#3d4a57" stroke-width="3"/>
+  <rect x="26" y="33" width="48" height="9" rx="4.5" fill="#ffffff" opacity="0.28"/>
+  <circle cx="38" cy="52" r="8" fill="#1e2a35"/>
+  <circle cx="62" cy="52" r="8" fill="#1e2a35"/>
+  <circle cx="38" cy="52" r="4.5" fill="#4fc3f7"/>
+  <circle cx="62" cy="52" r="4.5" fill="#4fc3f7"/>
+  <circle cx="36.5" cy="50.5" r="1.6" fill="#ffffff"/>
+  <circle cx="60.5" cy="50.5" r="1.6" fill="#ffffff"/>
+  <rect x="34" y="65" width="32" height="8" rx="2.5" fill="#1e2a35"/>
+  <g stroke="#a3b1bf" stroke-width="2">
+    <line x1="42" y1="65" x2="42" y2="73"/>
+    <line x1="50" y1="65" x2="50" y2="73"/>
+    <line x1="58" y1="65" x2="58" y2="73"/>
+  </g>
+</svg>

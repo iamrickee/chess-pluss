@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Faceted boulder. -->
+  <path d="M12 70 L22 38 L45 20 L73 26 L90 50 L84 77 L52 86 L24 83 Z" fill="#8d8173" stroke="#3e362f" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M22 38 L45 20 L73 26 L57 45 L32 48 Z" fill="#b8ac9a"/>
+  <path d="M73 26 L90 50 L84 77 L61 64 L57 45 Z" fill="#6e6357"/>
+  <path d="M12 70 L22 38 L32 48 L38 69 Z" fill="#9e9280"/>
+  <path d="M12 70 L38 69 L61 64 L84 77 L52 86 L24 83 Z" fill="#5d544a"/>
+  <path d="M29 39 L44 27 L52 31 L36 42 Z" fill="#ffffff" opacity="0.32"/>
+  <g fill="none" stroke="#3e362f" stroke-width="2" stroke-linejoin="round" opacity="0.7">
+    <path d="M22 38 L32 48 L57 45 L73 26"/>
+    <path d="M32 48 L38 69 L61 64 L57 45"/>
+    <path d="M12 70 L38 69"/>
+    <path d="M61 64 L84 77"/>
+  </g>
+</svg>

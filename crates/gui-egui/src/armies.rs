@@ -47,11 +47,11 @@ pub fn info(army: &str) -> ArmyInfo {
                 "Pawns never promote.",
             ],
         },
-        "Undead" => ArmyInfo {
+        "Necrotic" => ArmyInfo {
             tagline: "The dead rise again.",
             rules: &[
-                "When an Undead queen, rook, bishop or knight is captured, an Undead pawn rises on that file's second rank.",
-                "An enemy piece on that square is destroyed (you can't make a capture that would destroy your own king). If an Undead piece is there, nothing rises.",
+                "When a Necrotic queen, rook, bishop or knight is captured, a Necrotic pawn rises on that file's second rank.",
+                "An enemy piece on that square is destroyed (you can't make a capture that would destroy your own king). If a Necrotic piece is there, nothing rises.",
                 "Geologic armour holds: a Geologic piece on that square cracks into a pawn instead, and nothing rises.",
                 "Queen, rook and bishop reach at most 4 squares.",
             ],

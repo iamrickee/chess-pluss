@@ -618,7 +618,7 @@ mod army_tests {
     /// CPU vs CPU through the real session loop, for armies with special mechanics.
     #[test]
     fn cpu_games_with_special_armies_run_cleanly() {
-        for (white, black) in [("Geologic", "Classic"), ("Classic", "Geologic"), ("Angelic", "Robotic"), ("Robotic", "Geologic"), ("Undead", "Classic"), ("Geologic", "Undead"), ("Demonic", "Classic"), ("Undead", "Demonic")] {
+        for (white, black) in [("Geologic", "Classic"), ("Classic", "Geologic"), ("Angelic", "Robotic"), ("Robotic", "Geologic"), ("Necrotic", "Classic"), ("Geologic", "Necrotic"), ("Demonic", "Classic"), ("Necrotic", "Demonic")] {
             let rules = variants::matchup_by_name(white, black, Setup::Standard).unwrap();
             let mut g = Game::new(&rules, [PlayerKind::Cpu { level: 2 }, PlayerKind::Cpu { level: 2 }]);
             g.set_cpu_backend(Box::new(InlineBackend));

@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run -p tournament --release -- [--games N] [--ms MS] [--depth D] [--threads T]
-//!                                      [--armies Classic,Undead,...] [--max-plies P]
+//!                                      [--armies Classic,Necrotic,...] [--max-plies P]
 //!                                      [--stats FILE]
 //! ```
 //!

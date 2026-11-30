@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Horned devil head. -->
+  <g id="horn">
+    <path d="M30 34 C18 26 13 14 17 3 C21 14 30 21 41 25 Z" fill="#efe2c6" stroke="#5c1210" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M19 9 C21 16 26 21 32 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+  </g>
+  <use href="#horn" transform="translate(100,0) scale(-1,1)"/>
+  <path d="M21 46 C21 30 34 22 50 22 C66 22 79 30 79 46 C79 64 66 80 50 88 C34 80 21 64 21 46 Z" fill="#c8342b" stroke="#5c1210" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="37" cy="33" rx="11" ry="5" fill="#ffffff" opacity="0.22" transform="rotate(-20 37 33)"/>
+  <path d="M28 45 L46 51 L40 58 L29 53 Z" fill="#ffd54f" stroke="#5c1210" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M72 45 L54 51 L60 58 L71 53 Z" fill="#ffd54f" stroke="#5c1210" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M34 67 Q50 80 66 67 Q50 73 34 67 Z" fill="#3b0d0d" stroke="#3b0d0d" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M41 70.5 L43 75 L45 71.8 Z M55 71.8 L57 75 L59 70.5 Z" fill="#f4ead8"/>
+</svg>

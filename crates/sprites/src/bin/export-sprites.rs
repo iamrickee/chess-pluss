@@ -61,4 +61,17 @@ fn main() {
     let overview_path = out.join("all.png");
     overview.save_png(&overview_path).expect("write overview");
     println!("wrote {}", overview_path.display());
+
+    // Army icons in a strip on the app's dark background.
+    let n = STYLED_ARMIES.len() as u32;
+    let mut icons = Pixmap::new(size * n, size).expect("icon strip size");
+    icons.fill(resvg::tiny_skia::Color::from_rgba8(36, 36, 42, 255));
+    for (i, army) in STYLED_ARMIES.iter().enumerate() {
+        let rgba = sprites::render_army_icon(army, size).expect("icon renders");
+        let icon = Pixmap::from_vec(rgba, IntSize::from_wh(size, size).unwrap()).unwrap();
+        icons.draw_pixmap((i as u32 * size) as i32, 0, icon.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    }
+    let icons_path = out.join("icons.png");
+    icons.save_png(&icons_path).expect("write icons");
+    println!("wrote {}", icons_path.display());
 }

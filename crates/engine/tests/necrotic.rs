@@ -1,8 +1,8 @@
-//! Undead army rules: Q/R/B capped at 5 squares; knight, king and pawns are normal
-//! (pawns promote). Respawn: any captured undead piece except king and pawns rises again as an
-//! undead pawn on its own second rank, same file, if that square is empty.
+//! Necrotic army rules: Q/R/B capped at 5 squares; knight, king and pawns are normal
+//! (pawns promote). Respawn: any captured necrotic piece except king and pawns rises again as an
+//! necrotic pawn on its own second rank, same file, if that square is empty.
 //!
-//! The conversion mechanic (Undead's earlier rule) is still in the engine; it is
+//! The conversion mechanic (Necrotic's earlier rule) is still in the engine; it is
 //! covered here with a custom "vampire" army.
 
 use std::sync::Arc;
@@ -13,15 +13,15 @@ use engine::search::{self, SearchLimits};
 use engine::variants::{self, Setup};
 use engine::{Color, MoveFlag, Position};
 
-/// White = Undead, Black = `black`.
-fn undead_vs(black: &str, fen: &str) -> Position {
-    let rules = variants::matchup_by_name("Undead", black, Setup::Standard).unwrap();
+/// White = Necrotic, Black = `black`.
+fn necrotic_vs(black: &str, fen: &str) -> Position {
+    let rules = variants::matchup_by_name("Necrotic", black, Setup::Standard).unwrap();
     Position::from_fen(Arc::clone(&rules), fen).unwrap()
 }
 
-/// White = Classic, Black = Undead.
-fn classic_vs_undead(fen: &str) -> Position {
-    let rules = variants::matchup_by_name("Classic", "Undead", Setup::Standard).unwrap();
+/// White = Classic, Black = Necrotic.
+fn classic_vs_necrotic(fen: &str) -> Position {
+    let rules = variants::matchup_by_name("Classic", "Necrotic", Setup::Standard).unwrap();
     Position::from_fen(Arc::clone(&rules), fen).unwrap()
 }
 
@@ -57,18 +57,18 @@ fn army_of(pos: &Position, sq: &str) -> String {
 
 #[test]
 fn captured_knight_rises_as_a_pawn_on_its_file() {
-    let mut pos = undead_vs("Classic", "3rk3/8/8/3N4/8/8/8/4K3 b - - 0 1");
+    let mut pos = necrotic_vs("Classic", "3rk3/8/8/3N4/8/8/8/4K3 b - - 0 1");
     let before = pos.to_fen();
     play(&mut pos, "d8d5");
     assert_eq!(board(&pos), "4k3/8/8/3r4/8/8/3P4/4K3", "a pawn rose on d2");
-    assert_eq!(army_of(&pos, "d2"), "Undead");
+    assert_eq!(army_of(&pos, "d2"), "Necrotic");
     pos.unmake_move();
     assert_eq!(pos.to_fen(), before, "unmake removes the risen pawn");
 }
 
 #[test]
-fn black_undead_rise_on_their_own_second_rank() {
-    let mut pos = classic_vs_undead("4k3/8/8/8/3b4/8/8/3RK3 w - - 0 1");
+fn black_necrotic_rise_on_their_own_second_rank() {
+    let mut pos = classic_vs_necrotic("4k3/8/8/8/3b4/8/8/3RK3 w - - 0 1");
     play(&mut pos, "d1d4");
     assert_eq!(board(&pos), "4k3/3p4/8/8/3R4/8/8/4K3", "bishop rose as a pawn on d7");
 }
@@ -76,12 +76,12 @@ fn black_undead_rise_on_their_own_second_rank() {
 #[test]
 fn own_piece_on_the_grave_means_the_piece_stays_dead() {
     // Own rook on d2 occupies the grave.
-    let mut pos = undead_vs("Classic", "3rk3/8/8/3N4/8/8/3R4/4K3 b - - 0 1");
+    let mut pos = necrotic_vs("Classic", "3rk3/8/8/3N4/8/8/3R4/4K3 b - - 0 1");
     play(&mut pos, "d8d5");
     assert_eq!(board(&pos), "4k3/8/8/3r4/8/8/3R4/4K3");
     // Captured on the grave square itself: the pawn rises under the capturer and
     // destroys it.
-    let mut pos = undead_vs("Classic", "3rk3/8/8/8/8/8/3B4/4K3 b - - 0 1");
+    let mut pos = necrotic_vs("Classic", "3rk3/8/8/8/8/8/3B4/4K3 b - - 0 1");
     play(&mut pos, "d8d2");
     assert_eq!(board(&pos), "4k3/8/8/8/8/8/3P4/4K3");
 }
@@ -90,7 +90,7 @@ fn own_piece_on_the_grave_means_the_piece_stays_dead() {
 fn every_piece_but_pawns_respawns() {
     for (piece, rises) in [('Q', true), ('R', true), ('B', true), ('N', true), ('P', false)] {
         let fen = format!("3rk3/8/8/3{piece}4/8/8/8/4K3 b - - 0 1");
-        let mut pos = undead_vs("Classic", &fen);
+        let mut pos = necrotic_vs("Classic", &fen);
         let n = piece_count(&pos);
         play(&mut pos, "d8d5");
         let expected = if rises { n } else { n - 1 };
@@ -104,34 +104,34 @@ fn every_piece_but_pawns_respawns() {
 
 #[test]
 fn sliders_reach_four_squares() {
-    let mut pos = undead_vs("Classic", "4k3/8/8/8/8/8/1Q6/7K w - - 0 1");
+    let mut pos = necrotic_vs("Classic", "4k3/8/8/8/8/8/1Q6/7K w - - 0 1");
     let q = moves_from(&mut pos, "b2");
     assert!(q.contains(&"b2f6".to_string()) && !q.contains(&"b2g7".to_string()), "{q:?}");
 }
 
 #[test]
 fn pawns_promote() {
-    let mut pos = undead_vs("Classic", "4k3/1P6/8/8/8/8/8/4K3 w - - 0 1");
+    let mut pos = necrotic_vs("Classic", "4k3/1P6/8/8/8/8/8/4K3 w - - 0 1");
     assert_eq!(moves_from(&mut pos, "b7"), ["b7b8b", "b7b8n", "b7b8q", "b7b8r"]);
     play(&mut pos, "b7b8q");
-    assert_eq!(army_of(&pos, "b8"), "Undead");
+    assert_eq!(army_of(&pos, "b8"), "Necrotic");
 }
 
 #[test]
 fn king_captures_normally_and_cannot_take_protected_pieces() {
-    let mut pos = undead_vs("Classic", "4k3/8/8/8/8/8/3r4/4K3 w - - 0 1");
+    let mut pos = necrotic_vs("Classic", "4k3/8/8/8/8/8/3r4/4K3 w - - 0 1");
     play(&mut pos, "e1d2");
     assert_eq!(board(&pos), "4k3/8/8/8/8/8/3K4/8");
-    let mut pos = undead_vs("Classic", "4k3/8/8/8/8/8/3q4/3rK3 w - - 0 1");
+    let mut pos = necrotic_vs("Classic", "4k3/8/8/8/8/8/3q4/3rK3 w - - 0 1");
     assert!(pos.in_check(Color::White));
     assert!(pos.legal_moves().is_empty(), "checkmate");
 }
 
 #[test]
 fn opening_position() {
-    let rules = variants::matchup_by_name("Undead", "Classic", Setup::Standard).unwrap();
+    let rules = variants::matchup_by_name("Necrotic", "Classic", Setup::Standard).unwrap();
     let mut pos = rules.start_position();
-    assert!(pos.to_fen().ends_with("RNBQKBNR w kq - 0 1"), "no castling for Undead");
+    assert!(pos.to_fen().ends_with("RNBQKBNR w kq - 0 1"), "no castling for Necrotic");
     assert_eq!(pos.legal_moves().len(), 20, "same opening moves as classic");
 }
 
@@ -139,9 +139,9 @@ fn opening_position() {
 // Conversion mechanic (custom vampire army)
 // ---------------------------------------------------------------------------
 
-/// Undead with converting pawns (the earlier Undead rule).
+/// Necrotic with converting pawns (the earlier Necrotic rule).
 fn vampires(mode: Conversion) -> Army {
-    let mut army = variants::undead_army();
+    let mut army = variants::necrotic_army();
     for p in &mut army.pieces {
         if p.symbol == 'P' {
             p.converts = Some(mode);
@@ -164,7 +164,7 @@ fn conversion_transforms_the_pawn_into_what_it_captures() {
     assert!(pos.move_name(m).ends_with("(transforms)"), "{}", pos.move_name(m));
     play(&mut pos, "e4d5");
     assert_eq!(board(&pos), "4k3/8/8/3N4/8/8/8/4K3");
-    assert_eq!(army_of(&pos, "d5"), "Undead");
+    assert_eq!(army_of(&pos, "d5"), "Necrotic");
     pos.unmake_move();
     assert_eq!(pos.to_fen(), before);
     // Pawn takes pawn is a plain capture.
@@ -245,10 +245,10 @@ fn random_games_are_consistent_against_every_army() {
         let other = || variants::army(opponent).unwrap();
         let mut respawns = 0;
         for seed in [7, 11, 13] {
-            respawns += random_game(variants::undead_army(), other(), seed).0;
-            respawns += random_game(other(), variants::undead_army(), seed).0;
+            respawns += random_game(variants::necrotic_army(), other(), seed).0;
+            respawns += random_game(other(), variants::necrotic_army(), seed).0;
         }
-        assert!(respawns > 0, "Undead vs {opponent}: respawn never came up");
+        assert!(respawns > 0, "Necrotic vs {opponent}: respawn never came up");
     }
 }
 
@@ -266,8 +266,8 @@ fn random_games_with_conversion_are_consistent() {
 }
 
 #[test]
-fn cpu_can_search_undead_positions() {
-    let rules = variants::matchup_by_name("Undead", "Classic", Setup::Standard).unwrap();
+fn cpu_can_search_necrotic_positions() {
+    let rules = variants::matchup_by_name("Necrotic", "Classic", Setup::Standard).unwrap();
     let mut pos = rules.start_position();
     let stop = AtomicBool::new(false);
     let limits = SearchLimits { max_depth: 3, ..Default::default() };
@@ -281,9 +281,9 @@ fn cpu_can_search_undead_positions() {
 
 #[test]
 fn rising_pawn_crushes_an_enemy_piece_on_its_square() {
-    // Black (Undead) knight e4, white rook e1 takes it; a white bishop sits on e7, the
-    // Undead pawn's square: the pawn rises there and the bishop is destroyed.
-    let mut pos = classic_vs_undead("4k3/4B3/8/8/4n3/8/8/4RK2 w - - 0 1");
+    // Black (Necrotic) knight e4, white rook e1 takes it; a white bishop sits on e7, the
+    // Necrotic pawn's square: the pawn rises there and the bishop is destroyed.
+    let mut pos = classic_vs_necrotic("4k3/4B3/8/8/4n3/8/8/4RK2 w - - 0 1");
     let before = pos.to_fen();
     play(&mut pos, "e1e4");
     assert_eq!(board(&pos), "4k3/4p3/8/8/4R3/8/8/5K2");
@@ -293,9 +293,9 @@ fn rising_pawn_crushes_an_enemy_piece_on_its_square() {
 
 #[test]
 fn rising_pawn_crushes_the_capturer_itself() {
-    // The Undead knight stands on its own second rank (e7); capturing it there means
+    // The Necrotic knight stands on its own second rank (e7); capturing it there means
     // the pawn rises under the capturer.
-    let mut pos = classic_vs_undead("4k3/4n3/8/8/8/8/8/4RK2 w - - 0 1");
+    let mut pos = classic_vs_necrotic("4k3/4n3/8/8/8/8/8/4RK2 w - - 0 1");
     let before = pos.to_fen();
     play(&mut pos, "e1e7");
     assert_eq!(board(&pos), "4k3/4p3/8/8/8/8/8/5K2");
@@ -306,33 +306,33 @@ fn rising_pawn_crushes_the_capturer_itself() {
 #[test]
 fn a_capture_that_would_crush_your_own_king_is_illegal() {
     // White king on e7, the pawn's square for the e-file: White can't take the
-    // Undead knight on e5 (the rising pawn would destroy the king), but can take a pawn.
-    let mut pos = classic_vs_undead("k7/4K3/8/3pn3/8/8/8/4R3 w - - 0 1");
+    // Necrotic knight on e5 (the rising pawn would destroy the king), but can take a pawn.
+    let mut pos = classic_vs_necrotic("k7/4K3/8/3pn3/8/8/8/4R3 w - - 0 1");
     assert!(pos.parse_uci("e1e5").is_none(), "would crush the king");
     assert!(pos.parse_uci("e7d6").is_some() && pos.parse_uci("e1e2").is_some());
-    let mut pos = classic_vs_undead("k7/4K3/8/3p4/8/8/8/3R4 w - - 0 1");
+    let mut pos = classic_vs_necrotic("k7/4K3/8/3p4/8/8/8/3R4 w - - 0 1");
     assert!(pos.parse_uci("d1d5").is_some(), "pawns don't respawn, so taking one is fine");
 }
 
 #[test]
 fn a_capture_whose_risen_pawn_would_check_you_is_illegal() {
     // White king d6; the pawn rising on e7 would attack d6, so Rxe4 is illegal.
-    let mut pos = classic_vs_undead("k7/8/3K4/8/4n3/8/8/4R3 w - - 0 1");
+    let mut pos = classic_vs_necrotic("k7/8/3K4/8/4n3/8/8/4R3 w - - 0 1");
     assert!(pos.parse_uci("e1e4").is_none());
 }
 
 #[test]
 fn rising_pawn_only_cracks_armour_and_does_not_rise() {
-    // Undead (White) knight e4, taken by the Geologic rook from e6; a Geologic rook stands
+    // Necrotic (White) knight e4, taken by the Geologic rook from e6; a Geologic rook stands
     // on e2, where the pawn would rise: it cracks into a pawn and nothing rises.
-    let mut pos = undead_vs("Geologic", "4k3/8/4r3/8/4N3/8/4r3/K7 b - - 0 1");
+    let mut pos = necrotic_vs("Geologic", "4k3/8/4r3/8/4N3/8/4r3/K7 b - - 0 1");
     let before = pos.to_fen();
     play(&mut pos, "e6e4");
     assert_eq!(board(&pos), "4k3/8/8/8/4r3/8/4p3/K7");
     pos.unmake_move();
     assert_eq!(pos.to_fen(), before);
     // Captured on the grave square itself: the Geologic capturer cracks where it stands.
-    let mut pos = undead_vs("Geologic", "4k3/8/8/8/4r3/8/4N3/K7 b - - 0 1");
+    let mut pos = necrotic_vs("Geologic", "4k3/8/8/8/4r3/8/4N3/K7 b - - 0 1");
     play(&mut pos, "e4e2");
     assert_eq!(board(&pos), "4k3/8/8/8/8/8/4p3/K7");
 }

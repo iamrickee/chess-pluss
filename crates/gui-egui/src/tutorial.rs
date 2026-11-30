@@ -170,32 +170,32 @@ Your king can't touch the knight on e5, but it can crack the one on e3.",
         try_move: Some("d4g7"),
     },
     Step {
-        section: "Undead",
+        section: "Necrotic",
         title: "The dead rise",
-        text: "White is Undead here and you play Black. When an Undead queen, rook, bishop or knight is captured, an Undead pawn rises on that file's second rank, if the square is empty.\n\nTake the knight and watch e2.",
-        armies: ["Undead", "Classic"],
+        text: "White is Necrotic here and you play Black. When a Necrotic queen, rook, bishop or knight is captured, a Necrotic pawn rises on that file's second rank, if the square is empty.\n\nTake the knight and watch e2.",
+        armies: ["Necrotic", "Classic"],
         fen: "4k3/8/8/3p4/4N3/8/8/K7 b - - 0 1",
         select: Some("d5"),
         marks: &["e2"],
         try_move: Some("d5e4"),
     },
     Step {
-        section: "Undead",
+        section: "Necrotic",
         title: "Crushed by the dead",
-        text: "If an enemy piece is standing where the pawn rises, it is destroyed. (A capture that would destroy your own king isn't allowed.) If an Undead piece is there, nothing rises.
+        text: "If an enemy piece is standing where the pawn rises, it is destroyed. (A capture that would destroy your own king isn't allowed.) If a Necrotic piece is there, nothing rises.
 
 Your bishop is on e2. Take the knight anyway and watch.",
-        armies: ["Undead", "Classic"],
+        armies: ["Necrotic", "Classic"],
         fen: "4k3/8/8/3p4/4N3/8/4b3/K7 b - - 0 1",
         select: Some("d5"),
         marks: &["e2"],
         try_move: Some("d5e4"),
     },
     Step {
-        section: "Undead",
-        title: "Undead reach",
-        text: "Undead queens, rooks and bishops reach at most 4 squares. Everything else moves as in ordinary chess, and Undead pawns promote as usual.",
-        armies: ["Undead", "Classic"],
+        section: "Necrotic",
+        title: "Necrotic reach",
+        text: "Necrotic queens, rooks and bishops reach at most 4 squares. Everything else moves as in ordinary chess, and Necrotic pawns promote as usual.",
+        armies: ["Necrotic", "Classic"],
         fen: "4k3/8/8/8/8/8/8/R3K3 w - - 0 1",
         select: Some("a1"),
         marks: &["a5"],
@@ -263,8 +263,11 @@ impl Tutorial {
         let current = STEPS[self.step].section;
         let mut jump = None;
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().button_padding = Vec2::new(5.0, 4.0);
+            ui.spacing_mut().item_spacing.x = 4.0;
             for name in sections() {
-                if ui.add(egui::Button::selectable(current == name, name).min_size(Vec2::new(0.0, 30.0))).clicked() {
+                // Icons only, to keep the row short on phones (the step card names the army).
+                if crate::army_button(ui, sprites, name, current == name, Vec2::new(0.0, 38.0), 31.0, false).clicked() {
                     jump = STEPS.iter().position(|s| s.section == name);
                 }
             }
@@ -442,13 +445,13 @@ mod tests {
 
         let mut g = step("The dead rise");
         play(&mut g, "d5e4");
-        assert_eq!(board_fen(&g), "4k3/8/8/8/4p3/8/4P3/K7", "an Undead pawn rises on e2");
+        assert_eq!(board_fen(&g), "4k3/8/8/8/4p3/8/4P3/K7", "a Necrotic pawn rises on e2");
 
         let mut g = step("Crushed by the dead");
         play(&mut g, "d5e4");
         assert_eq!(board_fen(&g), "4k3/8/8/8/4p3/8/4P3/K7", "the black bishop on e2 is crushed");
 
-        let g = step("Undead reach");
+        let g = step("Necrotic reach");
         let a1 = g.rules().parse_square("a1").unwrap();
         let reach: Vec<String> = g.legal_moves_from(a1).iter().map(|&m| g.position().move_uci(m)).collect();
         assert!(reach.contains(&"a1a5".into()) && !reach.contains(&"a1a6".into()));

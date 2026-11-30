@@ -398,11 +398,11 @@ mod tests {
         assert_eq!(you, Color::White);
         assert!(!last_view(&out, 1).started());
 
-        let out = l.join(2, V, &code.to_lowercase(), "Undead", None);
+        let out = l.join(2, V, &code.to_lowercase(), "Necrotic", None);
         assert_eq!(welcome(&out, 2).2, Color::Black);
         let host_view = last_view(&out, 1);
         assert!(host_view.started());
-        assert_eq!(host_view.armies, [Some("Robotic".to_string()), Some("Undead".to_string())]);
+        assert_eq!(host_view.armies, [Some("Robotic".to_string()), Some("Necrotic".to_string())]);
 
         // Black can't move first; White can.
         assert!(has_error(&l.play(2, 0, "e7e5"), 2));
@@ -484,7 +484,7 @@ mod tests {
 
         let (code2, _, _) = welcome(&l.create(1, V, "Classic", ColorPref::White, NetSetup::Standard), 1);
         assert_ne!(code, code2);
-        l.join(2, V, &code2, "Undead", None);
+        l.join(2, V, &code2, "Necrotic", None);
         let out = l.leave(1);
         assert_eq!(last_view(&out, 2).result.unwrap().winner, Some(Color::Black));
         l.disconnect(2);

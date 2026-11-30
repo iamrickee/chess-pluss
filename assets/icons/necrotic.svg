@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Skull with a faint green glow in the eyes. -->
+  <path d="M19 46 C19 25 33 14 50 14 C67 14 81 25 81 46 C81 57 75 63 70 65 L70 75 L30 75 L30 65 C25 63 19 57 19 46 Z" fill="#e9e3d2" stroke="#4a463d" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M24 52 C27 60 32 63 36 64 L36 74 L30 74 L30 65 C26 63 23 58 24 52 Z" fill="#cfc7b2"/>
+  <ellipse cx="38" cy="27" rx="11" ry="5" fill="#ffffff" opacity="0.5" transform="rotate(-18 38 27)"/>
+  <rect x="33" y="73" width="34" height="13" rx="4" fill="#e9e3d2" stroke="#4a463d" stroke-width="3"/>
+  <g stroke="#4a463d" stroke-width="2.2">
+    <line x1="41.5" y1="74" x2="41.5" y2="85"/>
+    <line x1="50" y1="74" x2="50" y2="85"/>
+    <line x1="58.5" y1="74" x2="58.5" y2="85"/>
+  </g>
+  <ellipse cx="37" cy="46" rx="9" ry="10" fill="#26292a"/>
+  <ellipse cx="63" cy="46" rx="9" ry="10" fill="#26292a"/>
+  <circle cx="37" cy="47" r="3.5" fill="#7cf59a"/>
+  <circle cx="63" cy="47" r="3.5" fill="#7cf59a"/>
+  <path d="M50 56 L44.5 66 L55.5 66 Z" fill="#26292a" stroke="#26292a" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

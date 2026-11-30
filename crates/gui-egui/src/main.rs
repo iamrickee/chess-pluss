@@ -598,7 +598,7 @@ impl App {
         format!("{who}{check}{phase}")
     }
 
-    /// "Robotic · You", "Undead · Computer (Casual)", …
+    /// "Robotic · You", "Necrotic · Computer (Casual)", …
     fn player_label(&self, color: Color) -> String {
         let army = &self.game.rules().army(color).name;
         let who = match (&self.mode, self.game.players()[color.index()]) {
@@ -678,7 +678,7 @@ impl App {
 
                 card(ui, |ui| {
                     ui.label(RichText::new("Your army").strong().size(18.0));
-                    army_picker(ui, ("mine", 0), &mut self.menu.army);
+                    army_picker(ui, &mut self.sprites, ("mine", 0), &mut self.menu.army);
                     army_rules(ui, ARMY_NAMES[self.menu.army]);
                 });
 
@@ -696,7 +696,12 @@ impl App {
                 egui::CollapsingHeader::new(RichText::new("Settings").strong()).id_salt("settings").show(ui, |ui| self.ranges_checkbox(ui));
                 egui::CollapsingHeader::new(RichText::new("All armies").strong()).id_salt("all-armies").show(ui, |ui| {
                     for name in ARMY_NAMES {
-                        ui.label(RichText::new(name).strong().color(ACCENT));
+                        ui.horizontal(|ui| {
+                            if let Some(icon) = army_icon(ui, &mut self.sprites, name, 26.0) {
+                                ui.add(icon);
+                            }
+                            ui.label(RichText::new(name).strong().color(ACCENT));
+                        });
                         army_rules(ui, name);
                         ui.add_space(4.0);
                     }
@@ -717,11 +722,16 @@ impl App {
     fn menu_opponent_army(&mut self, ui: &mut egui::Ui) {
         ui.label("Opponent's army");
         let mut choice = self.menu.opp_army.unwrap_or(ARMY_NAMES.len());
+        let sprites = &mut self.sprites;
         ui.horizontal_wrapped(|ui| {
-            for (i, name) in ARMY_NAMES.iter().chain(["Random"].iter()).enumerate() {
-                if ui.add(egui::Button::selectable(choice == i, *name).min_size(Vec2::new(88.0, 36.0))).clicked() {
+            let size = Vec2::new(118.0, 48.0);
+            for (i, name) in ARMY_NAMES.iter().enumerate() {
+                if army_button(ui, sprites, name, choice == i, size, 40.0, true).clicked() {
                     choice = i;
                 }
+            }
+            if ui.add(egui::Button::selectable(choice == ARMY_NAMES.len(), "Random").min_size(size)).clicked() {
+                choice = ARMY_NAMES.len();
             }
         });
         self.menu.opp_army = (choice < ARMY_NAMES.len()).then_some(choice);
@@ -1232,11 +1242,32 @@ fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options: &[(
     });
 }
 
-fn army_picker(ui: &mut egui::Ui, id: (&str, usize), selected: &mut usize) {
+/// An army's badge icon, `size` points across.
+fn army_icon<'a>(ui: &egui::Ui, sprites: &mut SpriteCache, army: &str, size: f32) -> Option<egui::Image<'a>> {
+    // Rasterise at screen resolution, bucketed so it isn't re-rendered on every zoom step.
+    let px = ((size * ui.ctx().pixels_per_point()) as u32).div_ceil(16).max(1) * 16;
+    let tex = sprites.icon(ui.ctx(), army, px)?;
+    Some(egui::Image::from_texture(egui::load::SizedTexture::new(tex, Vec2::splat(size))).fit_to_exact_size(Vec2::splat(size)))
+}
+
+/// A selectable army button: icon (`icon` points) and, if `label`, the name.
+fn army_button(ui: &mut egui::Ui, sprites: &mut SpriteCache, army: &str, selected: bool, min: Vec2, icon: f32, label: bool) -> egui::Response {
+    use egui::AtomExt;
+    let button = match army_icon(ui, sprites, army, icon) {
+        // Buttons shrink images to the text height unless told their size.
+        Some(img) if label => egui::Button::selectable(selected, (img.atom_size(Vec2::splat(icon)), army)),
+        Some(img) => egui::Button::selectable(selected, img.atom_size(Vec2::splat(icon))),
+        None => egui::Button::selectable(selected, army),
+    };
+    let response = ui.add(button.min_size(min));
+    if label { response } else { response.on_hover_text(army) }
+}
+
+fn army_picker(ui: &mut egui::Ui, sprites: &mut SpriteCache, id: (&str, usize), selected: &mut usize) {
     ui.push_id(id, |ui| {
         ui.horizontal_wrapped(|ui| {
             for (i, name) in ARMY_NAMES.iter().enumerate() {
-                if ui.add(egui::Button::selectable(*selected == i, *name).min_size(Vec2::new(96.0, 40.0))).clicked() {
+                if army_button(ui, sprites, name, *selected == i, Vec2::new(118.0, 48.0), 40.0, true).clicked() {
                     *selected = i;
                 }
             }

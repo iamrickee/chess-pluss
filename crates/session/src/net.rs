@@ -189,7 +189,7 @@ mod tests {
         let v = RoomView {
             code: "A".into(),
             you: Color::White,
-            armies: [Some("Angelic".into()), Some("Undead".into())],
+            armies: [Some("Angelic".into()), Some("Necrotic".into())],
             setup: NetSetup::Standard,
             moves: vec![],
             result: None,

@@ -187,7 +187,7 @@ a TLS proxy (e.g. Caddy) in front for `https://` (browsers then use `wss://` aut
 - [x] First custom army: **Angelic** (sliders hop one of their own pieces if they can land behind it; range 4 squares; pawns have no double step)
 - [x] **Robotic** (rooks wrap around the side edges and can capture across them; everything else moves normally; pawns self-destruct when they capture)
 - [x] **Geologic** (short-range armoured golems: hits demote pieces to pawns and bounce the attacker back; pawns capture straight ahead as well as diagonally)
-- [x] **Undead** (captured pieces rise again as pawns on their file's second rank, destroying any enemy piece there (Geologic armour only cracks); sliders reach 4 squares)
+- [x] **Necrotic** (captured pieces rise again as pawns on their file's second rank, destroying any enemy piece there (Geologic armour only cracks); sliders reach 4 squares)
 - [x] **Demonic** (once per game, turn the king upside down and move twice; sliders reach 3 squares; pawns never promote)
 - [x] CPU-vs-CPU tournament runner
 - [x] Balance the armies from tournament results (first pass, v0.1)

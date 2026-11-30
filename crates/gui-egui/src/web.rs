@@ -93,56 +93,95 @@ mod imp {
     /// Catches the browser's Back button while a game or the tutorial is open: an
     /// extra history entry is kept while guarded, so Back only removes that entry
     /// (reported by `update`) instead of leaving the page.
+    ///
+    /// Mobile Chrome (and Brave) skip history entries a page adds without a user
+    /// gesture, so besides the entry added as soon as a game opens, another one is
+    /// added inside the next real tap or key press, which those browsers respect.
     pub struct BackGuard {
-        armed: bool,
-        /// Leftover entry being removed after the game ended (its `popstate` is ignored).
+        /// Leftover entries being removed after the game ended (that `popstate` is ignored).
         settling: bool,
         state: std::rc::Rc<GuardState>,
     }
 
     #[derive(Default)]
     struct GuardState {
+        /// Should Back be caught right now (a game or the tutorial is open)?
+        wanted: std::cell::Cell<bool>,
+        /// Our entries above the page's own one.
+        depth: std::cell::Cell<i32>,
+        /// Has an entry been added during a tap since the guard was (re)armed?
+        gesture_pushed: std::cell::Cell<bool>,
         popped: std::cell::Cell<bool>,
         ignore: std::cell::Cell<u32>,
     }
 
+    const GUARD_STATE: &str = "chess-pluss-guard";
+
+    fn push_entry(s: &GuardState) -> bool {
+        let ok = window()
+            .and_then(|w| w.history().ok())
+            .is_some_and(|h| h.push_state(&JsValue::from_str(GUARD_STATE), "").is_ok());
+        if ok {
+            s.depth.set(s.depth.get() + 1);
+        }
+        ok
+    }
+
     impl BackGuard {
         pub fn new(ctx: &eframe::egui::Context) -> Self {
+            use wasm_bindgen::closure::Closure;
             let state = std::rc::Rc::new(GuardState::default());
             if let Some(w) = window() {
                 let s = std::rc::Rc::clone(&state);
                 let ctx = ctx.clone();
-                let on_pop = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| {
+                let on_pop = Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| {
                     if s.ignore.get() > 0 {
                         s.ignore.set(s.ignore.get() - 1);
-                    } else {
+                    } else if s.depth.get() > 0 {
+                        s.depth.set(s.depth.get() - 1);
                         s.popped.set(true);
                     }
                     ctx.request_repaint();
                 });
                 let _ = w.add_event_listener_with_callback("popstate", on_pop.as_ref().unchecked_ref());
                 on_pop.forget();
+
+                // Taps and key presses count as user gestures for the history entry.
+                let s = std::rc::Rc::clone(&state);
+                let on_gesture = Closure::<dyn FnMut(web_sys::Event)>::new(move |_: web_sys::Event| {
+                    if s.wanted.get() && !s.gesture_pushed.get() && s.ignore.get() == 0 && push_entry(&s) {
+                        s.gesture_pushed.set(true);
+                    }
+                });
+                for event in ["pointerup", "touchend", "keydown"] {
+                    let _ = w.add_event_listener_with_callback_and_bool(event, on_gesture.as_ref().unchecked_ref(), true);
+                }
+                on_gesture.forget();
             }
-            BackGuard { armed: false, settling: false, state }
+            BackGuard { settling: false, state }
         }
 
         /// Call every frame with whether Back should be caught. Returns true when Back
         /// was pressed while caught (the guard re-arms itself if still wanted).
         pub fn update(&mut self, guard: bool) -> bool {
+            let s = &self.state;
             let Some(history) = window().and_then(|w| w.history().ok()) else { return false };
-            let pressed = self.state.popped.replace(false) && self.armed;
+            let pressed = s.popped.replace(false);
             if pressed {
-                self.armed = false;
+                // Re-arm with a gesture entry on the next tap (e.g. "Stay").
+                s.gesture_pushed.set(false);
             }
-            if guard && !self.armed {
-                self.armed = history.push_state(&JsValue::from_str("chess-pluss-guard"), "").is_ok();
-            } else if !guard && self.armed {
-                // Done: drop the extra entry so Back on the menu leaves the page.
-                self.armed = false;
-                self.state.ignore.set(self.state.ignore.get() + 1);
-                self.settling = history.back().is_ok();
+            s.wanted.set(guard);
+            if guard && s.depth.get() == 0 && s.ignore.get() == 0 {
+                s.gesture_pushed.set(false);
+                push_entry(s);
+            } else if !guard && s.depth.get() > 0 {
+                // Done: drop our entries so Back on the menu leaves the page.
+                let n = s.depth.replace(0);
+                s.ignore.set(s.ignore.get() + 1);
+                self.settling = history.go_with_delta(-n).is_ok();
             }
-            if self.settling && !self.armed && self.state.ignore.get() == 0 {
+            if self.settling && s.ignore.get() == 0 {
                 // The entry we went back to may still name a room.
                 self.settling = false;
                 set_url_room(None);

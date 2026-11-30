@@ -1,10 +1,11 @@
 # Deploying to a server that already hosts websites
 
-This runs the game at **https://alpha.chess-pluss.com** next to your existing sites:
+This runs the game at your own domain (written `your.domain.example` below; put yours in its
+place) next to your existing sites:
 
 - Docker runs one container: the game server (web app + online rooms), listening only on
   `127.0.0.1:8080`, so it isn't reachable from outside directly.
-- Your existing nginx gets one new site that forwards `alpha.chess-pluss.com` to it,
+- Your existing nginx gets one new site that forwards `your.domain.example` to it,
   WebSocket included.
 - certbot adds the HTTPS certificate, like for your other sites.
 
@@ -12,11 +13,11 @@ Commands assume Ubuntu/Debian and a user with `sudo`.
 
 ## 1. DNS
 
-Add an **A record** for `alpha` pointing at the server's IP (an AAAA record too if you use
+Add an **A record** for the (sub)domain pointing at the server's IP (an AAAA record too if you use
 IPv6). Check it before running certbot:
 
 ```sh
-dig +short alpha.chess-pluss.com      # should print the server's IP
+dig +short your.domain.example      # should print the server's IP
 ```
 
 ## 2. Docker
@@ -53,8 +54,8 @@ The build also needs about 10 GB of free disk (`df -h /`).
 The folder only holds the source; nginx never serves files from it directly.
 
 ```sh
-sudo git clone https://github.com/iamrickee/chess-pluss.git /var/www/alpha.chess-pluss.com
-cd /var/www/alpha.chess-pluss.com/deploy
+sudo git clone https://github.com/iamrickee/chess-pluss.git /var/www/your.domain.example
+cd /var/www/your.domain.example/deploy
 sudo docker compose up -d --build          # first build: roughly 10-30 minutes
 curl http://127.0.0.1:8080/healthz          # -> "ok, 0 rooms"
 ```
@@ -68,28 +69,29 @@ If port 8080 is already taken on this server, pick another one:
 ## 5. nginx site
 
 ```sh
-sudo cp /var/www/alpha.chess-pluss.com/deploy/nginx-alpha.chess-pluss.com.conf \
-        /etc/nginx/sites-available/alpha.chess-pluss.com
-sudo ln -s /etc/nginx/sites-available/alpha.chess-pluss.com /etc/nginx/sites-enabled/
+sudo cp /var/www/your.domain.example/deploy/nginx-site.conf.example \
+        /etc/nginx/sites-available/your.domain.example
+sudo nano /etc/nginx/sites-available/your.domain.example    # set server_name to your domain
+sudo ln -s /etc/nginx/sites-available/your.domain.example /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-`http://alpha.chess-pluss.com` should now show the game.
+`http://your.domain.example` should now show the game.
 
 ## 6. HTTPS with certbot
 
 ```sh
-sudo certbot --nginx -d alpha.chess-pluss.com
+sudo certbot --nginx -d your.domain.example
 ```
 
 Choose the redirect option. certbot adds the `listen 443 ssl` part to the site file and
 renews the certificate automatically (like your other sites). Then open
-**https://alpha.chess-pluss.com**: online rooms use `wss://` on the same address by themselves.
+**https://your.domain.example**: online rooms use `wss://` on the same address by themselves.
 
 ## Updating to a new version
 
 ```sh
-cd /var/www/alpha.chess-pluss.com
+cd /var/www/your.domain.example
 sudo git pull
 cd deploy && sudo docker compose up -d --build
 sudo docker image prune -f                  # remove the old image layers
@@ -110,11 +112,11 @@ sudo docker compose down                    # stop it
 ## Apache instead of nginx
 
 Enable the modules once (`sudo a2enmod proxy proxy_http proxy_wstunnel rewrite`), then use a
-site like this and run `sudo certbot --apache -d alpha.chess-pluss.com`:
+site like this and run `sudo certbot --apache -d your.domain.example`:
 
 ```apache
 <VirtualHost *:80>
-    ServerName alpha.chess-pluss.com
+    ServerName your.domain.example
     ProxyPreserveHost On
     RewriteEngine On
     RewriteCond %{HTTP:Upgrade} =websocket [NC]

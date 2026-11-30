@@ -100,6 +100,27 @@ sudo docker image prune -f                  # remove the old image layers
 Restarting ends online games in progress (rooms live in memory). Players with the old page
 open are told to reload when the version changed.
 
+## Several copies on one server (alpha, beta, ...)
+
+Each copy is its own clone in its own folder with a `deploy/.env` naming it and giving it a
+free port (`.env` is not committed):
+
+```sh
+sudo git clone https://github.com/iamrickee/chess-pluss.git /var/www/beta.domain.example
+cd /var/www/beta.domain.example/deploy
+printf 'COMPOSE_PROJECT_NAME=beta\nAPP_PORT=8081\n' | sudo tee .env
+sudo docker compose up -d --build
+curl http://127.0.0.1:8081/healthz
+```
+
+Then add a web server site for that domain pointing at its port (steps 5-6), and run
+certbot for it. A clone without `.env` is named `deploy` and uses port 8080. Every
+copy compiles separately, so check disk space (`df -h /`) and clear the build cache
+afterwards (`sudo docker builder prune -f`).
+
+To run a different version in a copy, check out a branch or tag there
+(`sudo git checkout v0.2.0`) before building.
+
 ## Useful commands
 
 ```sh
@@ -111,19 +132,32 @@ sudo docker compose down                    # stop it
 
 ## Apache instead of nginx
 
-Enable the modules once (`sudo a2enmod proxy proxy_http proxy_wstunnel rewrite`), then use a
-site like this and run `sudo certbot --apache -d your.domain.example`:
+Do step 5 this way instead (steps 1-4 are the same). Enable the proxy modules once:
+
+```sh
+sudo a2enmod proxy proxy_http proxy_wstunnel
+```
+
+Create `/etc/apache2/sites-available/your.domain.example.conf`:
 
 ```apache
 <VirtualHost *:80>
     ServerName your.domain.example
     ProxyPreserveHost On
-    RewriteEngine On
-    RewriteCond %{HTTP:Upgrade} =websocket [NC]
-    RewriteRule ^/ws$ ws://127.0.0.1:8080/ws [P,L]
-    ProxyPass / http://127.0.0.1:8080/
-    ProxyPassReverse / http://127.0.0.1:8080/
+    ProxyTimeout 300
+    # The WebSocket line must come before the catch-all "/" line.
+    ProxyPass        /ws ws://127.0.0.1:8080/ws
+    ProxyPass        /   http://127.0.0.1:8080/
+    ProxyPassReverse /   http://127.0.0.1:8080/
 </VirtualHost>
+```
+
+Then enable it and add HTTPS:
+
+```sh
+sudo a2ensite your.domain.example
+sudo apache2ctl configtest && sudo systemctl reload apache2
+sudo certbot --apache -d your.domain.example
 ```
 
 ## A server without a web server

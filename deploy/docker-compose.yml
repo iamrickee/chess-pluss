@@ -4,10 +4,14 @@
 #
 #   cd deploy
 #   docker compose up -d --build
+#
+# To run several copies on one server (say beta and play), give each clone a
+# deploy/.env with its own name and port, e.g.:
+#   COMPOSE_PROJECT_NAME=beta
+#   APP_PORT=8081
 services:
   app:
     build: ..
-    image: chess-pluss:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"

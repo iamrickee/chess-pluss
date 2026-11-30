@@ -11,7 +11,7 @@ Works on phones and desktops. New players can start with the built-in tutorial, 
 through each army's rules on a live board.
 
 <p align="center">
-  <img src="docs/screenshots/game.png" alt="Angelic vs Demonic: the Demonic computer has just stolen a turn, captured twice and given check" width="640">
+  <img src="docs/screenshots/game.png" alt="Angelic vs Necrotic: the selected Angelic bishop can fly over its own knight to capture on h5, or over its own pawn towards a6" width="640">
   &nbsp;
   <img src="docs/screenshots/menu.png" alt="Start menu with the six armies" width="250">
 </p>
@@ -160,7 +160,6 @@ copies (alpha, beta, ...) side by side, see [deploy/README.md](deploy/README.md)
 - [x] Mobile-friendly web app with a tutorial
 - [x] Online rooms: invite links, reconnects, rematches, clocks, draw offers, takebacks, chat
 - [ ] Matchmaking, accounts and friends lists
-- [ ] Alternative win conditions (reach a zone, capture all, ...)
 - [ ] Auto-estimated piece values and self-play tuning per matchup
 - [ ] Armies defined in config files (no recompile)
 - [ ] Native mobile and Unity frontends via an FFI layer

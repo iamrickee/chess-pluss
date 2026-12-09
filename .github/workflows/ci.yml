@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # System libraries the native desktop app (eframe) needs to compile on Linux.
       - name: Install system libraries
@@ -55,7 +55,7 @@ jobs:
     env:
       TRUNK_VERSION: "0.22.2" # keep in step with the Dockerfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
         with:

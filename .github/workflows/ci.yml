@@ -1,0 +1,76 @@
+# Checks every pull request and every push to main, beta or alpha:
+#   - test: clippy (warnings are errors) and the whole test suite, including the
+#           deep perft run, on Linux.
+#   - web:  clippy for the browser build, then a full `trunk build`, so a change
+#           that only breaks the WebAssembly app is caught too.
+# A successful push run starts the Deploy workflow (deploy.yml) for that branch's site.
+name: CI
+
+on:
+  push:
+    branches: [main, beta, alpha]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Clippy and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # System libraries the native desktop app (eframe) needs to compile on Linux.
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests (including the deep perft check)
+        run: cargo test --workspace --release --locked -- --include-ignored
+
+  web:
+    name: Web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TRUNK_VERSION: "0.22.2" # keep in step with the Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install trunk
+        run: |
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin trunk
+
+      - name: Clippy (browser build)
+        run: cargo clippy -p gui-egui -p cpu-worker --target wasm32-unknown-unknown --locked -- -D warnings
+
+      - name: trunk build
+        run: trunk build --release

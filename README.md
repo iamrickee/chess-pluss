@@ -1,5 +1,7 @@
 # Chess Pluss
 
+[![CI](https://github.com/iamrickee/chess-pluss/actions/workflows/ci.yml/badge.svg)](https://github.com/iamrickee/chess-pluss/actions/workflows/ci.yml)
+
 **Chess where every army plays by its own rules.** Pick one of six armies (angels that fly over
 their own ranks, robots whose rooks wrap around the board, armoured golems, demons that steal a
 turn, the undead that rise again) and play it against the computer, a friend on the same device,

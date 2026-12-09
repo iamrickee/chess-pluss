@@ -1,0 +1,103 @@
+# Deploys to the server over SSH once CI has passed. Each site follows one branch:
+#   alpha -> the alpha site
+#   beta  -> the beta site
+#   main  -> production
+# Pushing (or merging a pull request) into one of those branches updates its site.
+# "Run workflow" on the Actions tab redeploys the branch you pick, without waiting for CI.
+#
+# On the server it moves that site's clone to the commit, rebuilds with docker compose
+# and waits for /healthz. Setup (secrets, one GitHub environment per site) is in
+# deploy/README.md under "Automatic deploys". Until the secrets exist, runs finish with
+# a notice and change nothing.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    name: Pick the site
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    outputs:
+      branch: ${{ steps.pick.outputs.branch }}
+      site: ${{ steps.pick.outputs.site }}
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - id: pick
+        env:
+          BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.workflow_run.head_sha }}
+        run: |
+          case "$BRANCH" in
+            main) site=production ;;
+            beta|alpha) site=$BRANCH ;;
+            *) site= ; echo "::notice::$BRANCH has no site; nothing to deploy." ;;
+          esac
+          { echo "branch=$BRANCH"; echo "site=$site"; echo "sha=$SHA"; } >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy ${{ needs.target.outputs.branch }} to ${{ needs.target.outputs.site }}
+    needs: target
+    if: needs.target.outputs.site != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ needs.target.outputs.site }}
+    concurrency:
+      group: deploy-${{ needs.target.outputs.site }}
+      cancel-in-progress: false
+    env:
+      BRANCH: ${{ needs.target.outputs.branch }}
+      SHA: ${{ needs.target.outputs.sha }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+    steps:
+      - name: Update the server
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_DIR" ]; then
+            echo "::notice::Deploying is not set up (see deploy/README.md, Automatic deploys). Nothing changed."
+            exit 0
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+
+          # Logs of a public repo are public: print the commit, never the host or path.
+          echo "Deploying ${BRANCH} at ${SHA}"
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ServerAliveInterval=30 \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$DEPLOY_DIR" "$SHA" "$BRANCH" <<'REMOTE'
+          set -euo pipefail
+          cd "$1"
+          git fetch --quiet --force --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          # Put the clone on the site's branch at exactly the tested commit.
+          git checkout --quiet --force -B "$3" "$2"
+          git branch --quiet --set-upstream-to "origin/$3"
+          cd deploy
+          docker compose up -d --build
+          port=$(sed -n 's/^APP_PORT=//p' .env 2>/dev/null || true)
+          port=${port:-8080}
+          for _ in $(seq 60); do
+            if curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null; then
+              echo "Running $(git log -1 --format='%h %s') on port $port"
+              docker image prune -f >/dev/null
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The server did not come up on port $port"
+          docker compose logs --tail 50
+          exit 1
+          REMOTE

@@ -126,6 +126,70 @@ eye on disk space (`df -h /`).
 To run a different version in a copy, check out a branch or tag there
 (`sudo git checkout v0.2.0`) before building.
 
+## Automatic deploys (GitHub Actions)
+
+Each site follows one branch, and `.github/workflows/deploy.yml` updates it by itself
+once CI has passed on a push (or a merged pull request) to that branch:
+
+| Branch | GitHub environment | Site |
+|---|---|---|
+| `alpha` | `alpha` | the alpha site |
+| `beta` | `beta` | the beta site |
+| `main` | `production` | production (play) |
+
+Actions → Deploy → Run workflow redeploys the branch you pick, without waiting for CI.
+A typical release: merge work into `alpha`, then `alpha` into `beta`, then `beta` into `main`.
+
+The workflow connects over SSH, puts that site's clone on its branch at the tested commit,
+runs `docker compose up -d --build`, waits for `/healthz` and prunes old images. Until it
+is set up, deploy runs end with a notice and change nothing.
+
+**1. A deploy user on the server** that may run Docker and owns the clones (being in the
+`docker` group is as powerful as root, so use a key that does nothing else):
+
+```sh
+sudo adduser --disabled-password --gecos "" deploy
+sudo usermod -aG docker deploy
+sudo chown -R deploy: /var/www/alpha.domain.example /var/www/beta.domain.example   # each clone
+```
+
+**2. An SSH key just for GitHub**, made on your own computer (no passphrase):
+
+```sh
+ssh-keygen -t ed25519 -f deploy_key -N "" -C github-deploy
+```
+
+Put `deploy_key.pub` on the server in `/home/deploy/.ssh/authorized_keys` (owned by `deploy`,
+mode 600), and check `ssh -i deploy_key deploy@your.server` works. Then get the server's
+host key for step 3: `ssh-keyscan your.server`.
+
+**3. Secrets** under the repo's Settings → Secrets and variables → Actions → Secrets:
+
+| Secret | Value |
+|---|---|
+| `DEPLOY_HOST` | the server's IP or hostname |
+| `DEPLOY_USER` | `deploy` |
+| `DEPLOY_SSH_KEY` | the whole contents of `deploy_key` (the private key) |
+| `DEPLOY_KNOWN_HOSTS` | the output of `ssh-keyscan` |
+
+Then delete the `deploy_key` files from your computer, or keep them somewhere safe.
+
+**4. One environment per site** under Settings → Environments: create `alpha`, `beta` and
+`production`, and in each add the **variable** `DEPLOY_DIR` with that site's clone folder
+(for example `/var/www/beta.domain.example`). A site without `DEPLOY_DIR` is skipped.
+Turning on **Required reviewers** for `production` makes each production deploy wait for
+your approval; **Deployment branches** can limit it to `main`.
+
+**5. The `alpha` and `beta` branches** on GitHub, if they don't exist yet:
+
+```sh
+git branch alpha main && git branch beta main
+git push origin alpha beta
+```
+
+Deploy logs are public on a public repo; the workflow prints the commit but never the host
+or folder.
+
 ## Useful commands
 
 ```sh

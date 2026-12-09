@@ -3,7 +3,11 @@
 #   beta  -> the beta site
 #   main  -> production
 # Pushing (or merging a pull request) into one of those branches updates its site.
-# "Run workflow" on the Actions tab redeploys the branch you pick, without waiting for CI.
+#
+# CI (ci.yml) calls this as its last job, after the tests and web build pass, so it
+# runs as the pushed branch and each environment's branch rules apply. "Run workflow"
+# on this workflow's Actions page redeploys the branch you pick without waiting for CI;
+# "Run workflow" on CI tests first, then deploys.
 #
 # On the server it moves that site's clone to the commit, rebuilds with docker compose
 # and waits for /healthz. Setup (secrets, one GitHub environment per site) is in
@@ -12,9 +16,7 @@
 name: Deploy
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -24,9 +26,6 @@ jobs:
   target:
     name: Pick the site
     runs-on: ubuntu-latest
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     outputs:
       branch: ${{ steps.pick.outputs.branch }}
       site: ${{ steps.pick.outputs.site }}
@@ -34,8 +33,8 @@ jobs:
     steps:
       - id: pick
         env:
-          BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || github.event.workflow_run.head_branch }}
-          SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
         run: |
           case "$BRANCH" in
             main) site=production ;;

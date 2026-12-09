@@ -137,7 +137,8 @@ once CI has passed on a push (or a merged pull request) to that branch:
 | `beta` | `beta` | the beta site |
 | `main` | `production` | production (play) |
 
-Actions → Deploy → Run workflow redeploys the branch you pick, without waiting for CI.
+Deploying is the last job of CI, after the tests and web build pass. Actions → Deploy → Run workflow
+redeploys the branch you pick without waiting for CI; Actions → CI → Run workflow tests first.
 A typical release: merge work into `alpha`, then `alpha` into `beta`, then `beta` into `main`.
 
 The workflow connects over SSH, puts that site's clone on its branch at the tested commit,

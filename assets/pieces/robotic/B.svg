@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="miter" stroke-linecap="square">
-    <path d="M40 80 L42 52 H58 L60 80 Z"/>
-    <path d="M50 11 L63 21 V40 L56 50 H44 L37 40 V21 Z"/>
-    <path d="M50 20 V40" stroke="{{accent}}" stroke-width="4" stroke-linecap="butt"/>
-    <rect x="36" y="48" width="28" height="5"/>
-    <g fill="{{stroke}}" stroke="none"><circle cx="44" cy="62" r="1.6"/><circle cx="56" cy="62" r="1.6"/></g>
+    <!-- classic mitre outline in faceted plates, with a diagonal visor slit -->
+    <path d="M42 53 H58 L62 80 H38 Z"/>
+    <line x1="50" y1="15" x2="50" y2="9"/>
+    <circle cx="50" cy="8" r="3.2" fill="{{accent}}"/>
+    <path d="M50 15 L61 26 L63 38 L57 50 H43 L37 38 L39 26 Z"/>
+    <path d="M56 25 L44 39" stroke="{{accent}}" stroke-width="4" stroke-linecap="butt"/>
+    <rect x="36" y="49" width="28" height="5"/>
+    <g fill="{{stroke}}" stroke="none"><circle cx="45" cy="64" r="1.6"/><circle cx="55" cy="64" r="1.6"/></g>
     <rect x="22" y="80" width="56" height="10" rx="1"/>
     <g fill="{{accent}}" stroke="none">
       <rect x="31" y="83.5" width="6" height="3"/><rect x="47" y="83.5" width="6" height="3"/><rect x="63" y="83.5" width="6" height="3"/>

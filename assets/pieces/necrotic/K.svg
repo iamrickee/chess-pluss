@@ -10,8 +10,9 @@
     <g fill="{{accent}}" stroke="none"><circle cx="43.5" cy="34" r="1.9"/><circle cx="56.5" cy="34" r="1.9"/></g>
     <path d="M43 45.5 H57 M46.5 44 V47 M50 44 V47 M53.5 44 V47" fill="none" stroke-width="1.5"/>
     <!-- three-spike crown with a glowing gem -->
-    <path d="M37 27 L34 9 L43 18 L50 3 L57 18 L66 9 L63 27 C58 23 42 23 37 27 Z" fill="{{wing}}"/>
-    <circle cx="50" cy="19" r="2.8" fill="{{accent}}" stroke-width="1.5"/>
+    <path d="M37 27 L34 13 L43 20 L50 14 L57 20 L66 13 L63 27 C58 23 42 23 37 27 Z" fill="{{wing}}"/>
+    <path d="M47.5 1 H52.5 V5 H56.5 V10 H52.5 V16 H47.5 V10 H43.5 V5 H47.5 Z" fill="{{wing}}"/>
+    <circle cx="50" cy="21.5" r="2.5" fill="{{accent}}" stroke-width="1.5"/>
     <path d="M20 90 L22 81 L30 79 L37 81 L44 78.5 L52 81 L60 79 L68 81 L78 80 L80 90 Z"/>
   </g>
 </svg>

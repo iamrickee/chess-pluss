@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M32 80 V34 C32 17 68 17 68 34 V80 Z"/>
-    <path d="M50 27 V47 M43 34 H57" fill="none" stroke="{{accent}}" stroke-width="3.5"/>
-    <path d="M60 52 L55 59 L59 65 L55 72" fill="none" stroke-width="2"/>
-    <path d="M36 74 C38 70 40 72 41 68 M64 76 C62 72 66 71 64 67" fill="none" stroke="{{accent}}" stroke-width="2"/>
+    <!-- crypt tower: rook battlements, gravestone cross and cracks -->
+    <path d="M33 80 L35 36 H65 L67 80 Z"/>
+    <path d="M30 37 V22 H38 V28 H46 V22 H54 V28 H62 V22 H70 V37 Z"/>
+    <path d="M50 44 V64 M43 51 H57" fill="none" stroke="{{accent}}" stroke-width="3.5"/>
+    <path d="M61 41 L57 47 L61 53" fill="none" stroke-width="2"/>
+    <path d="M38 74 C40 70 42 72 43 68 M62 76 C60 72 64 71 62 67" fill="none" stroke="{{accent}}" stroke-width="2"/>
     <path d="M20 90 L22 81 L30 79 L37 81 L44 78.5 L52 81 L60 79 L68 81 L78 80 L80 90 Z"/>
   </g>
 </svg>

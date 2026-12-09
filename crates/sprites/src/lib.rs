@@ -78,10 +78,10 @@ pub fn style_for_army(army_name: &str) -> Option<ArmyStyle> {
                 wing: "#fffdf6",
             },
             black: Palette {
-                fill: "#a67a22",
+                fill: "#86601a",
                 stroke: "#2b1f07",
                 accent: "#f6e3a1",
-                wing: "#d9b75e",
+                wing: "#cfa94c",
             },
         }),
         // Robotic identity: brushed steel vs blue steel, cyan lights, squared shapes.
@@ -90,11 +90,11 @@ pub fn style_for_army(army_name: &str) -> Option<ArmyStyle> {
             white: Palette { fill: "#d3dbe4", stroke: "#1b2836", accent: "#2fc4ef", wing: "none" },
             black: Palette { fill: "#35557f", stroke: "#0a1422", accent: "#7fe6ff", wing: "none" },
         }),
-        // Geologic identity: orange sandstone vs brown rock, glowing cracks (golems).
+        // Geologic identity: orange sandstone vs grey basalt, glowing cracks (golems).
         "Geologic" => Some(ArmyStyle {
             slug: "geologic",
             white: Palette { fill: "#e9a35a", stroke: "#4a2810", accent: "#ffe08a", wing: "none" },
-            black: Palette { fill: "#7a4a2a", stroke: "#24140a", accent: "#ff8a3d", wing: "none" },
+            black: Palette { fill: "#57534f", stroke: "#141110", accent: "#ff8a3d", wing: "none" },
         }),
         // Demonic identity: pink vs red, plump bodies, outward-curving horns.
         "Demonic" => Some(ArmyStyle {

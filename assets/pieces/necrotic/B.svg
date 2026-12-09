@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <g fill="{{fill}}" stroke="{{stroke}}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
     <path d="M40 52 H60 C62 64 64 72 66 80 H34 C36 72 38 64 40 52 Z"/>
-    <path d="M50 11 C66 17 71 36 64 53 H36 C29 36 34 17 50 11 Z"/>
+    <path d="M50 6 C63 16 70 36 64 53 H36 C30 36 37 16 50 6 Z"/>
     <path d="M42 31 C42 24 58 24 58 31 V42 C55 47 45 47 42 42 Z" fill="{{stroke}}"/>
     <g fill="{{accent}}" stroke="none"><circle cx="46.5" cy="34" r="2"/><circle cx="53.5" cy="34" r="2"/></g>
     <path d="M44 60 L48 67 M56 60 L52 67" fill="none" stroke-width="2" stroke-opacity="0.6"/>

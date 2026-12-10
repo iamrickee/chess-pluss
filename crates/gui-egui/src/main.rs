@@ -1216,6 +1216,8 @@ impl App {
             self.chat_panel(ui, wide);
         }
 
+        self.rules_panel(ui, wide);
+
         // Move list.
         let log = self.game.log();
         let header = format!("Moves ({})", log.len());
@@ -1253,6 +1255,31 @@ impl App {
         if matches!(self.mode, Mode::Local(_)) {
             self.dev_tools(ui);
         }
+    }
+
+    /// Both armies' rules, so nobody has to remember them from the menu.
+    fn rules_panel(&mut self, ui: &mut egui::Ui, wide: bool) {
+        let first = self.me().unwrap_or(Color::White);
+        let sides = [first, first.opposite()];
+        let names = sides.map(|c| self.game.rules().army(c).name.clone());
+        let mirror = names[0] == names[1];
+        let header = if mirror { format!("Rules: {}", names[0]) } else { format!("Rules: {} vs {}", names[0], names[1]) };
+        egui::CollapsingHeader::new(header).id_salt("rules").default_open(wide).show(ui, |ui| {
+            for (i, color) in sides.into_iter().enumerate() {
+                if mirror && i == 1 {
+                    break;
+                }
+                let title = if mirror { format!("{} · both sides", names[0]) } else { self.player_label(color) };
+                ui.horizontal(|ui| {
+                    if let Some(icon) = army_icon(ui, &mut self.sprites, &names[i], 22.0) {
+                        ui.add(icon);
+                    }
+                    ui.label(RichText::new(title).strong().color(ACCENT));
+                });
+                army_rules(ui, &names[i]);
+                ui.add_space(6.0);
+            }
+        });
     }
 
     fn game_over_buttons(&mut self, ui: &mut egui::Ui) {

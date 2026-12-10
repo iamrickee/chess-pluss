@@ -78,10 +78,10 @@ pub fn style_for_army(army_name: &str) -> Option<ArmyStyle> {
                 wing: "#fffdf6",
             },
             black: Palette {
-                fill: "#86601a",
+                fill: "#664812",
                 stroke: "#2b1f07",
                 accent: "#f6e3a1",
-                wing: "#cfa94c",
+                wing: "#c9a24a",
             },
         }),
         // Robotic identity: brushed steel vs blue steel, cyan lights, squared shapes.
@@ -90,23 +90,23 @@ pub fn style_for_army(army_name: &str) -> Option<ArmyStyle> {
             white: Palette { fill: "#d3dbe4", stroke: "#1b2836", accent: "#2fc4ef", wing: "none" },
             black: Palette { fill: "#35557f", stroke: "#0a1422", accent: "#7fe6ff", wing: "none" },
         }),
-        // Geologic identity: orange sandstone vs grey basalt, glowing cracks (golems).
+        // Geologic identity: pale sandstone vs grey basalt, glowing cracks (golems).
         "Geologic" => Some(ArmyStyle {
             slug: "geologic",
-            white: Palette { fill: "#e9a35a", stroke: "#4a2810", accent: "#ffe08a", wing: "none" },
+            white: Palette { fill: "#f6d3a6", stroke: "#4a2810", accent: "#f08a2a", wing: "none" },
             black: Palette { fill: "#57534f", stroke: "#141110", accent: "#ff8a3d", wing: "none" },
         }),
-        // Demonic identity: pink vs red, plump bodies, outward-curving horns.
+        // Demonic identity: pale pink vs deep red, plump bodies, outward-curving horns.
         "Demonic" => Some(ArmyStyle {
             slug: "demonic",
-            white: Palette { fill: "#f7a9c0", stroke: "#4a0f1c", accent: "#fff1d0", wing: "none" },
-            black: Palette { fill: "#b3202f", stroke: "#22040a", accent: "#ffcf6b", wing: "none" },
+            white: Palette { fill: "#fccfdc", stroke: "#4a0f1c", accent: "#fff1d0", wing: "none" },
+            black: Palette { fill: "#99192a", stroke: "#22040a", accent: "#ffcf6b", wing: "none" },
         }),
         // Necrotic identity: pale vs dark green, glowing eyes (`wing` = bone/crown colour).
         "Necrotic" => Some(ArmyStyle {
             slug: "necrotic",
-            white: Palette { fill: "#bcd9a4", stroke: "#1c3015", accent: "#7dff4a", wing: "#e3dcae" },
-            black: Palette { fill: "#3d6b37", stroke: "#0b1709", accent: "#a6ff5c", wing: "#9b9457" },
+            white: Palette { fill: "#cfe6bb", stroke: "#1c3015", accent: "#4fd01a", wing: "#e3dcae" },
+            black: Palette { fill: "#305a2b", stroke: "#0b1709", accent: "#a6ff5c", wing: "#9b9457" },
         }),
         _ => None,
     }
